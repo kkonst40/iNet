@@ -1,0 +1,8 @@
+# Kafka topics created by the kafka-init service on startup.
+#
+# Format: <topic_name> <partitions> <replication_factor>
+# One topic per line; empty lines and lines starting with # are ignored.
+# The creation is idempotent (--if-not-exists), so editing this file and
+# re-running only adds the missing topics.
+user-events 1 1
+profile-events 1 1

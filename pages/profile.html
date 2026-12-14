@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Настройки профиля — iNet</title>
+    <link rel="stylesheet" href="/assets/css/profile.css">
+    <link rel="stylesheet" href="/assets/css/nav.css">
+</head>
+
+<body class="with-site-nav">
+
+    <site-nav></site-nav>
+
+    <main class="profile-main">
+        <header class="settings-header">
+            <h1>Настройки профиля</h1>
+            <p>Аватар, публичные данные и безопасность аккаунта.</p>
+        </header>
+
+        <section class="profile-card avatar-card">
+            <div class="profile-avatar" id="avatar-preview" aria-label="Аватар профиля">?</div>
+
+            <div class="avatar-actions">
+                <button type="button" class="primary-btn" id="choose-photo-btn">Загрузить фото</button>
+                <button type="button" class="secondary-btn" id="delete-photo-btn" disabled>Удалить фото</button>
+                <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+            </div>
+
+            <p class="hint">
+                JPEG, PNG, WebP или GIF до 5 МиБ. После выбора файла можно настроить кадр и масштаб.
+                Квадратный аватар 256×256 создаётся автоматически.
+            </p>
+            <div class="status" id="photo-status" role="status"></div>
+        </section>
+
+        <section class="profile-card">
+            <h2>Публичный профиль</h2>
+
+            <form id="profile-form">
+                <div class="form-row">
+                    <label for="profile-login">Логин</label>
+                    <input type="text" id="profile-login" disabled>
+                    <p class="hint">Логин меняется в блоке «Аккаунт».</p>
+                </div>
+
+                <div class="form-row">
+                    <label for="profile-nickname">Никнейм</label>
+                    <input type="text" id="profile-nickname" required maxlength="64" autocomplete="nickname">
+                    <div class="field-meta">
+                        <span>Отображаемое имя, не уникальное.</span>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <label for="profile-bio">О себе</label>
+                    <textarea id="profile-bio" maxlength="500"></textarea>
+                    <div class="field-meta">
+                        <span></span>
+                        <span class="counter" id="bio-counter">0 / 500</span>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <label for="profile-birth-date">Дата рождения</label>
+                    <input type="date" id="profile-birth-date" min="1900-01-01">
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="primary-btn" id="profile-submit">Сохранить</button>
+                    <span class="status" id="profile-status" role="status"></span>
+                </div>
+            </form>
+        </section>
+
+        <section class="profile-card account-card">
+            <div class="account-section">
+                <h2>Логин</h2>
+
+                <form id="login-form">
+                    <div class="form-row">
+                        <label for="account-login">Новый логин</label>
+                        <input type="text" id="account-login" required minlength="5" maxlength="20"
+                            pattern="[A-Za-z0-9_]{5,20}" autocomplete="username">
+                        <p class="hint">От 5 до 20 символов: латиница, цифры и «_».</p>
+                    </div>
+
+                    <div class="form-row">
+                        <label for="account-login-password">Текущий пароль</label>
+                        <input type="password" id="account-login-password" required minlength="8" maxlength="32"
+                            autocomplete="current-password">
+                        <p class="hint">Нужен для подтверждения смены логина.</p>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="primary-btn" id="login-submit">Изменить логин</button>
+                        <span class="status" id="login-status" role="status"></span>
+                    </div>
+                </form>
+            </div>
+
+            <div class="account-section">
+                <h2>Пароль</h2>
+
+                <form id="password-form">
+                    <div class="form-row">
+                        <label for="current-password">Текущий пароль</label>
+                        <input type="password" id="current-password" required minlength="8" maxlength="32"
+                            autocomplete="current-password">
+                        <p class="hint">Нужен для подтверждения смены пароля.</p>
+                    </div>
+
+                    <div class="form-row">
+                        <label for="new-password">Новый пароль</label>
+                        <input type="password" id="new-password" required minlength="8" maxlength="32"
+                            autocomplete="new-password">
+                    </div>
+
+                    <div class="form-row">
+                        <label for="confirm-password">Повторите пароль</label>
+                        <input type="password" id="confirm-password" required minlength="8" maxlength="32"
+                            autocomplete="new-password">
+                    </div>
+
+                    <p class="hint">
+                        От 8 до 32 символов: латиница, цифры и _!@#$%^&amp;*().
+                    </p>
+
+                    <div class="form-actions">
+                        <button type="submit" class="primary-btn" id="password-submit">Изменить пароль</button>
+                        <span class="status" id="password-status" role="status"></span>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </main>
+
+    <div class="crop-backdrop" id="crop-modal" aria-hidden="true">
+        <div class="crop-window" role="dialog" aria-modal="true" aria-labelledby="crop-title">
+            <h2 id="crop-title">Кадрирование фото</h2>
+            <p class="hint">Перетащите фото, чтобы выбрать кадр, и настройте масштаб.</p>
+
+            <div class="crop-viewport" id="crop-viewport">
+                <canvas id="crop-canvas" width="640" height="640"></canvas>
+                <div class="crop-guide" aria-hidden="true"></div>
+                <div class="crop-circle" aria-hidden="true"></div>
+            </div>
+
+            <div class="crop-zoom-row">
+                <label for="crop-zoom">Масштаб</label>
+                <input type="range" id="crop-zoom" min="1" max="4" step="0.01" value="1">
+            </div>
+
+            <div class="crop-actions">
+                <button type="button" class="secondary-btn" id="crop-cancel">Отмена</button>
+                <button type="button" class="primary-btn" id="crop-apply">Применить</button>
+            </div>
+
+            <div class="status" id="crop-status" role="status"></div>
+        </div>
+    </div>
+
+    <script src="/assets/js/auth.js?v=4"></script>
+    <script type="module" src="/assets/js/nav.js?v=1"></script>
+    <script type="module" src="/assets/js/profile.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Подписчики — iNet</title>
+    <link rel="stylesheet" href="/assets/css/feed.css">
+    <link rel="stylesheet" href="/assets/css/connections.css">
+    <link rel="stylesheet" href="/assets/css/nav.css">
+</head>
+
+<body class="with-site-nav" data-connections-kind="followers">
+
+    <site-nav></site-nav>
+
+    <header class="feed-topbar">
+        <div class="feed-topbar-inner">
+            <user-search></user-search>
+        </div>
+    </header>
+
+    <main class="feed-main connections-main">
+        <div id="connections-status" class="feed-status" role="status" hidden></div>
+
+        <section id="connections-card" class="connections-card" aria-labelledby="connections-title" hidden>
+            <header class="connections-head">
+                <div class="connections-heading">
+                    <p class="connections-eyebrow">Сообщество</p>
+                    <h1 id="connections-title">Подписчики</h1>
+                    <p id="connections-subtitle" class="connections-subtitle"></p>
+                </div>
+                <a id="connections-profile-link" class="secondary-btn" href="/user.html">Профиль</a>
+            </header>
+
+            <nav class="connections-tabs" aria-label="Подписчики и подписки">
+                <a id="followers-tab" class="connections-tab" href="/followers.html">
+                    <span>Подписчики</span>
+                    <span id="followers-tab-count" class="connections-tab-count">0</span>
+                </a>
+                <a id="following-tab" class="connections-tab" href="/following.html">
+                    <span>Подписки</span>
+                    <span id="following-tab-count" class="connections-tab-count">0</span>
+                </a>
+            </nav>
+
+            <div id="connections-list" class="connections-list"></div>
+        </section>
+
+        <section id="connections-empty" class="feed-empty" hidden>
+            <div class="feed-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                    <circle cx="9" cy="8" r="3.2" />
+                    <path d="M3.5 19c.6-3.1 2.7-4.8 5.5-4.8s4.9 1.7 5.5 4.8" />
+                    <path d="M16 5.5a3 3 0 0 1 0 5.8M17.4 14.6c1.8.5 2.9 1.9 3.3 4.1" />
+                </svg>
+            </div>
+            <h2 id="connections-empty-title">Пока нет подписчиков</h2>
+            <p id="connections-empty-text">Здесь появятся пользователи, которые на вас подпишутся.</p>
+            <a href="/feed.html" id="connections-empty-action" class="secondary-btn">Перейти в ленту</a>
+        </section>
+
+        <div class="feed-more">
+            <button type="button" id="load-more" class="secondary-btn" hidden>Показать ещё</button>
+            <span id="connections-loading" class="feed-loading" hidden>
+                <span class="spinner" aria-hidden="true"></span>
+                Загрузка…
+            </span>
+            <span id="connections-end" class="feed-end" hidden>Это все подписчики</span>
+        </div>
+
+        <div id="connections-sentinel" class="feed-sentinel" aria-hidden="true"></div>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <template id="connection-template">
+        <a class="connection-row">
+            <div class="connection-avatar-slot"></div>
+
+            <div class="connection-body">
+                <span class="connection-name"></span>
+                <span class="connection-login"></span>
+            </div>
+
+            <svg class="connection-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m9 5 7 7-7 7" />
+            </svg>
+        </a>
+    </template>
+
+    <script src="/assets/js/auth.js?v=4"></script>
+    <script type="module" src="/assets/js/nav.js?v=1"></script>
+    <script type="module" src="/assets/js/user-search.js?v=2"></script>
+    <script type="module" src="/assets/js/connections/main.js?v=1"></script>
+</body>
+
+</html>

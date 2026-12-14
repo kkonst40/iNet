@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package profile;
+
+option go_package = "github.com/kkonst40/svc-chat/internal/gen/profile";
+
+// Internal API exposed by svc-profile.
+service ProfileService {
+  rpc GetUsersByIDs (GetUsersByIDsRequest) returns (GetUsersResponse);
+  rpc GetUsersByLogins (GetUsersByLoginsRequest) returns (GetUsersResponse);
+}
+
+message GetUsersByIDsRequest {
+  repeated string ids = 1;
+}
+
+message GetUsersByLoginsRequest {
+  repeated string logins = 1;
+}
+
+message UserInfo {
+  string id = 1;
+  string login = 2;
+  string nickname = 3;
+  int64 revision = 4;
+  // Public URL of the small square avatar. Empty when the user has no photo.
+  string avatar_url = 5;
+}
+
+message GetUsersResponse {
+  repeated UserInfo users = 1;
+}

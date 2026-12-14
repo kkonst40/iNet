@@ -1,0 +1,25 @@
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Local editor settings
+.vscode/
+
+# Go build and test artifacts
+*.out
+coverage.*
+*.test
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Local logs and temporary files
+*.log
+*.tmp
+
+# OS metadata
+.DS_Store
+Thumbs.db

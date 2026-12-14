@@ -1,0 +1,66 @@
+PROJECT_NAME ?= $(notdir $(CURDIR))
+COMPOSE ?= docker compose --project-name $(PROJECT_NAME)
+GOPROXY ?= https://proxy.golang.org,direct
+
+up:
+	$(COMPOSE) up -d --build
+	$(COMPOSE) restart nginx
+
+up-no-build:
+	$(COMPOSE) up -d --no-build
+	$(COMPOSE) restart nginx
+
+build:
+	$(COMPOSE) build --build-arg GOPROXY=$(GOPROXY)
+
+build-migrate:
+	$(COMPOSE) --profile migrate build --build-arg GOPROXY=$(GOPROXY)
+
+# nginx читает bind-mount конфиг только при старте/reload.
+reload-nginx:
+	$(COMPOSE) exec -T nginx nginx -t
+	$(COMPOSE) exec -T nginx nginx -s reload
+
+down:
+	$(COMPOSE) down
+
+down-v:
+	$(COMPOSE) down -v
+
+migrate-sso:
+	$(COMPOSE) --profile migrate build sso-db-migrate
+	$(COMPOSE) --profile migrate run --rm sso-db-migrate
+
+migrate-chat:
+	$(COMPOSE) --profile migrate build chat-db-migrate
+	$(COMPOSE) --profile migrate run --rm chat-db-migrate
+
+migrate-feed:
+	$(COMPOSE) --profile migrate build feed-db-migrate
+	$(COMPOSE) --profile migrate run --rm feed-db-migrate
+
+migrate-profile:
+	$(COMPOSE) --profile migrate build profile-db-migrate
+	$(COMPOSE) --profile migrate run --rm profile-db-migrate
+
+migrate-media:
+	$(COMPOSE) --profile migrate build media-db-migrate
+	$(COMPOSE) --profile migrate run --rm media-db-migrate
+
+backfill-avatars:
+	$(COMPOSE) run --rm profile-app ./backfill-avatars
+
+migrate: migrate-sso migrate-chat migrate-feed migrate-profile migrate-media
+
+test-integration:
+	cd svc-sso && go test -tags=integration -count=1 ./internal/integration
+	cd svc-chat && go test -tags=integration -count=1 ./internal/integration
+	cd svc-feed && go test -tags=integration -count=1 ./internal/integration
+	cd svc-media && go test -tags=integration -count=1 ./internal/integration
+
+lint:
+	cd svc-sso && golangci-lint run
+	cd svc-chat && golangci-lint run
+	cd svc-feed && golangci-lint run
+	cd svc-profile && golangci-lint run
+	cd svc-media && golangci-lint run

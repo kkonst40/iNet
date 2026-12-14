@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Чаты — iNet</title>
+    <link rel="stylesheet" href="/assets/css/chat.css">
+    <link rel="stylesheet" href="/assets/css/nav.css">
+</head>
+
+<body class="with-site-nav">
+
+    <site-nav></site-nav>
+
+    <div id="sidebar">
+        <div id="chat-header">
+            <h3>Чаты</h3>
+            <div id="new-chat-controls">
+                <button type="button" id="new-chat-btn" title="Создать новый чат"
+                    aria-label="Создать новый чат">
+                    <svg class="new-chat-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14" />
+                    </svg>
+                </button>
+                <div id="new-chat-menu">
+                    <button type="button" id="new-personal-chat-btn">Личный чат</button>
+                    <button type="button" id="new-group-chat-btn">Групповой чат</button>
+                </div>
+            </div>
+        </div>
+        <div id="chat-filters">
+            <button class="filter-btn active" data-filter="all">Все</button>
+            <button class="filter-btn" data-filter="personal">Личные</button>
+            <button class="filter-btn" data-filter="group">Группы</button>
+        </div>
+        <div id="chats-list"></div>
+    </div>
+
+    <div id="chat-window">
+        <div id="chat-topbar">
+            <div class="chat-heading">
+                <span id="chat-heading-name">Выберите чат</span>
+                <span id="chat-heading-meta">Откройте диалог слева</span>
+            </div>
+
+            <button type="button" id="group-info-btn" hidden>
+                <span id="group-info-avatar" class="group-info-avatar" aria-hidden="true"></span>
+                <span id="group-info-name">О группе</span>
+            </button>
+        </div>
+        <div id="selection-bar">
+            <span id="selection-count"></span>
+            <div id="selection-actions">
+                <button type="button" id="selection-forward-btn" disabled>Переслать</button>
+                <button type="button" id="selection-cancel-btn">Отмена</button>
+            </div>
+        </div>
+        <div id="messages">
+            <div class="messages-empty">
+                <div class="messages-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                        <path
+                            d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.6-.7L4 21l1.6-4.2A8 8 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z" />
+                    </svg>
+                </div>
+                <h2>Выберите чат</h2>
+                <p>Откройте диалог слева или создайте новый.</p>
+            </div>
+        </div>
+        <div id="input-area" style="display: none;">
+            <div id="reply-preview">
+                <div id="reply-preview-content">
+                    <div id="reply-preview-author"></div>
+                    <div id="reply-preview-text"></div>
+                </div>
+                <button type="button" id="cancel-reply" title="Отменить ответ">×</button>
+            </div>
+            <div id="attachment-preview" class="chat-attachments-preview" hidden></div>
+            <div id="attachment-status" class="attachment-status" role="status"></div>
+            <div id="input-row">
+                <button type="button" id="chat-attach-btn" class="chat-attach-btn"
+                    title="Прикрепить файл" aria-label="Прикрепить файл">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M21.4 11.6l-8.5 8.5a6 6 0 0 1-8.5-8.5l8.6-8.6a4 4 0 1 1 5.7 5.7l-8.6 8.6a2 2 0 0 1-2.8-2.8l7.8-7.8" />
+                    </svg>
+                </button>
+                <input type="file" id="chat-attach-input" class="visually-hidden" multiple>
+                <textarea id="msg-input" rows="1" placeholder="Введите сообщение..."></textarea>
+                <button id="send-btn" type="button">Отправить</button>
+                <button id="cancel-edit" type="button" style="display:none;">Отмена</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="create-personal-chat-modal" class="modal-backdrop">
+        <div class="modal-window">
+            <h3>Новый личный чат</h3>
+            <div class="modal-row">
+                <label for="personal-chat-user-input">Логин пользователя</label>
+                <input type="text" id="personal-chat-user-input" placeholder="username" autocomplete="off">
+            </div>
+            <div class="modal-actions">
+                <button type="button" id="create-personal-chat-cancel-btn">Отмена</button>
+                <button type="button" id="create-personal-chat-submit-btn">Создать</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="create-group-chat-modal" class="modal-backdrop">
+        <div class="modal-window">
+            <h3>Новый групповой чат</h3>
+            <div class="modal-row">
+                <label for="group-chat-name-input">Название группового чата</label>
+                <input type="text" id="group-chat-name-input" placeholder="Название чата">
+            </div>
+            <div class="modal-row">
+                <label for="group-chat-users-input">Логины пользователей (каждый с новой строки)</label>
+                <textarea id="group-chat-users-input" rows="3" placeholder="user1&#10;user2&#10;user3"></textarea>
+            </div>
+            <div class="modal-actions">
+                <button type="button" id="create-group-chat-cancel-btn">Отмена</button>
+                <button type="button" id="create-group-chat-submit-btn">Создать</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="forward-modal" class="modal-backdrop">
+        <div class="modal-window forward-modal-window">
+            <h3 id="forward-modal-title">Переслать сообщение</h3>
+            <div id="forward-chat-list" class="forward-chat-list"></div>
+            <div id="forward-error" class="forward-error" style="display: none;"></div>
+            <div class="modal-actions">
+                <button type="button" id="forward-cancel-btn">Отмена</button>
+                <button type="button" id="forward-submit-btn" disabled>Переслать</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="group-info-modal" class="modal-backdrop" aria-hidden="true">
+        <div class="modal-window group-info-window" role="dialog" aria-modal="true"
+            aria-labelledby="group-info-title">
+            <div class="group-info-header">
+                <h3 id="group-info-title">О группе</h3>
+                <button type="button" id="group-info-close" class="icon-btn" title="Закрыть">×</button>
+            </div>
+
+            <div class="group-info-photo-row">
+                <div id="group-photo-preview" class="group-photo-preview" aria-hidden="true"></div>
+                <div class="group-info-photo-actions">
+                    <button type="button" id="group-photo-change-btn" class="secondary-btn" hidden>Изменить фото</button>
+                    <p class="group-info-hint">
+                        Фотографии групповых чатов пока не поддерживаются — здесь оставлена заглушка.
+                    </p>
+                </div>
+            </div>
+
+            <div class="group-members-header">
+                <h4>Участники <span id="group-members-count"></span></h4>
+            </div>
+            <div id="group-members-list" class="group-members-list"></div>
+            <div id="group-info-status" class="group-info-status" role="status"></div>
+
+            <div class="modal-actions">
+                <button type="button" id="group-info-close-btn">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="msg-context-menu">
+        <button type="button" id="ctx-reply">Ответить</button>
+        <button type="button" id="ctx-forward">Переслать</button>
+        <button type="button" id="ctx-select">Выбрать несколько</button>
+        <button type="button" id="ctx-edit">Изменить</button>
+        <button type="button" id="ctx-delete">Удалить</button>
+    </div>
+
+    <script src="/assets/js/auth.js?v=4"></script>
+    <script type="module" src="/assets/js/nav.js?v=1"></script>
+    <script type="module" src="/assets/js/chat/main.js?v=2"></script>
+</body>
+
+</html>

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Профиль пользователя — iNet</title>
+    <link rel="stylesheet" href="/assets/css/feed.css">
+    <link rel="stylesheet" href="/assets/css/user.css">
+    <link rel="stylesheet" href="/assets/css/nav.css">
+</head>
+
+<body class="with-site-nav">
+
+    <site-nav></site-nav>
+
+    <header class="feed-topbar">
+        <div class="feed-topbar-inner">
+            <user-search></user-search>
+        </div>
+    </header>
+
+    <main class="feed-main user-main">
+        <div id="profile-status" class="feed-status" role="status" hidden></div>
+
+        <section id="user-profile" class="user-profile-card" aria-labelledby="user-name" hidden>
+            <div class="user-profile-top">
+                <div id="user-avatar-slot" class="avatar user-profile-avatar" aria-hidden="true"></div>
+
+                <div class="user-profile-info">
+                    <div class="user-profile-name-row">
+                        <h1 id="user-name">Пользователь</h1>
+                        <span id="user-login" class="user-profile-login"></span>
+                    </div>
+
+                    <div class="user-stats" aria-label="Статистика профиля">
+                        <div class="user-stat">
+                            <strong id="user-posts-count">0</strong>
+                            <span id="user-posts-label">постов</span>
+                        </div>
+                        <a id="user-followers-link" class="user-stat" href="/followers.html"
+                            title="Показать подписчиков">
+                            <strong id="user-followers-count">0</strong>
+                            <span id="user-followers-label">подписчиков</span>
+                        </a>
+                        <a id="user-following-link" class="user-stat" href="/following.html"
+                            title="Показать подписки">
+                            <strong id="user-following-count">0</strong>
+                            <span id="user-following-label">подписок</span>
+                        </a>
+                    </div>
+
+                    <div class="user-actions">
+                        <button type="button" id="follow-btn" class="primary-btn" hidden>
+                            Подписаться
+                        </button>
+                        <span id="user-self-badge" class="user-self-badge" hidden>Это вы</span>
+                        <a href="/profile.html" id="edit-profile-link" class="secondary-btn" hidden>
+                            Редактировать профиль
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <p id="user-note" class="user-note" hidden></p>
+        </section>
+
+        <div id="user-posts-header" class="user-posts-header" hidden>
+            <h2>Посты</h2>
+            <span id="user-posts-total"></span>
+        </div>
+
+        <div id="feed-status" class="feed-status" role="status" hidden></div>
+
+        <div id="feed-list" class="feed-list"></div>
+
+        <section id="feed-empty" class="feed-empty" hidden>
+            <div class="feed-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                    <path d="M4 5h16v14H4z M8 9h8 M8 13h5" />
+                </svg>
+            </div>
+            <h2 id="feed-empty-title">Постов пока нет</h2>
+            <p id="feed-empty-text">Здесь появятся посты этого пользователя.</p>
+            <a href="/feed.html" id="feed-empty-action" class="secondary-btn" hidden>Перейти в ленту</a>
+        </section>
+
+        <div class="feed-more">
+            <button type="button" id="load-more" class="secondary-btn" hidden>Показать ещё</button>
+            <span id="feed-loading" class="feed-loading" hidden>
+                <span class="spinner" aria-hidden="true"></span>
+                Загрузка…
+            </span>
+            <span id="feed-end" class="feed-end" hidden>Это все посты пользователя</span>
+        </div>
+
+        <div id="feed-sentinel" class="feed-sentinel" aria-hidden="true"></div>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <template id="post-template">
+        <article class="post-card">
+            <header class="post-header">
+                <div class="post-avatar-slot"></div>
+
+                <div class="post-author">
+                    <div class="post-author-line">
+                        <a class="post-author-name"></a>
+                        <a class="post-author-login"></a>
+                    </div>
+                    <time class="post-time"></time>
+                </div>
+
+                <button type="button" class="icon-btn post-delete" title="Удалить пост"
+                    aria-label="Удалить пост" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />
+                    </svg>
+                </button>
+            </header>
+
+            <p class="post-text"></p>
+
+            <div class="post-photos" hidden></div>
+
+            <footer class="post-actions">
+                <button type="button" class="post-action like-action" aria-label="Нравится" aria-pressed="false">
+                    <svg class="icon heart-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                            d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+                    </svg>
+                    <span class="like-count">0</span>
+                </button>
+
+                <button type="button" class="post-action comments-action" aria-label="Комментарии"
+                    aria-expanded="false">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.6-.7L4 21l1.6-4.2A8 8 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z" />
+                    </svg>
+                    <span class="comments-count">0</span>
+                </button>
+            </footer>
+
+            <section class="comments-section" hidden>
+                <div class="comments-list"></div>
+
+                <button type="button" class="link-btn comments-more" hidden>Показать ещё комментарии</button>
+
+                <form class="comment-form">
+                    <div class="reply-banner" hidden>
+                        <span class="reply-banner-text"></span>
+                        <button type="button" class="reply-cancel" aria-label="Отменить ответ">×</button>
+                    </div>
+
+                    <div class="comment-form-row">
+                        <div class="comment-form-avatar-slot"></div>
+                        <textarea class="comment-input" rows="1" maxlength="2000" aria-label="Комментарий"
+                            placeholder="Написать комментарий…" required></textarea>
+                        <button type="submit" class="primary-btn comment-submit">Отправить</button>
+                    </div>
+
+                    <div class="inline-status comment-status" role="status"></div>
+                </form>
+            </section>
+        </article>
+    </template>
+
+    <template id="comment-template">
+        <div class="comment">
+            <div class="comment-avatar-slot"></div>
+
+            <div class="comment-body">
+                <div class="comment-head">
+                    <a class="comment-author"></a>
+                    <a class="comment-login"></a>
+                    <time class="comment-time"></time>
+                </div>
+
+                <p class="comment-text"></p>
+
+                <div class="comment-actions">
+                    <button type="button" class="link-btn comment-reply">Ответить</button>
+                    <button type="button" class="link-btn comment-delete" hidden>Удалить</button>
+                </div>
+
+                <div class="comment-replies"></div>
+            </div>
+        </div>
+    </template>
+
+    <script src="/assets/js/auth.js?v=4"></script>
+    <script type="module" src="/assets/js/nav.js?v=1"></script>
+    <script type="module" src="/assets/js/user-search.js?v=2"></script>
+    <script type="module" src="/assets/js/user/main.js?v=2"></script>
+</body>
+
+</html>
