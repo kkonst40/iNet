@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 	"uuid"
 
 	errs "github.com/kkonst40/svc-sso/internal/domain/errors"
 	"github.com/kkonst40/svc-sso/internal/domain/event"
 	"github.com/kkonst40/svc-sso/internal/domain/model"
+	"github.com/kkonst40/svc-sso/internal/observability/audit"
 )
 
 type Service struct {
@@ -133,6 +135,13 @@ func (s *Service) Login(ctx context.Context, login, password string, deviceID uu
 		return nil, fmt.Errorf("%w: jwt token: %w", errs.ErrGenerating, err)
 	}
 
+	audit.Success(
+		ctx,
+		"auth.logged_in",
+		slog.Any("actor_id", user.ID),
+		slog.Any("device_id", deviceID),
+	)
+
 	return &model.AuthTokens{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
@@ -160,6 +169,12 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*model.Auth
 	if err != nil {
 		return nil, fmt.Errorf("%w: jwt token: %w", errs.ErrGenerating, err)
 	}
+
+	audit.Success(
+		ctx,
+		"auth.refreshed",
+		slog.Any("actor_id", session.UserID),
+	)
 
 	return &model.AuthTokens{
 		AccessToken:  accessToken,
@@ -192,6 +207,8 @@ func (s *Service) Create(ctx context.Context, login, password string) error {
 		return fmt.Errorf("create user: %w", err)
 	}
 
+	audit.Success(ctx, "auth.registered", slog.Any("actor_id", userID))
+
 	return nil
 }
 
@@ -217,6 +234,8 @@ func (s *Service) UpdateLogin(
 	if err := s.userRepo.UpdateLoginWithOutbox(ctx, ID, newLogin); err != nil {
 		return fmt.Errorf("update user %v: %w", ID, err)
 	}
+
+	audit.Success(ctx, "auth.login_updated", slog.Any("actor_id", ID))
 
 	return nil
 }
@@ -251,6 +270,8 @@ func (s *Service) UpdatePassword(
 		return fmt.Errorf("update user %v: %w", ID, err)
 	}
 
+	audit.Success(ctx, "auth.password_updated", slog.Any("actor_id", ID))
+
 	return nil
 }
 
@@ -268,6 +289,8 @@ func (s *Service) Delete(ctx context.Context, ID, requesterID uuid.UUID) error {
 		return fmt.Errorf("revoke sessions of user %v: %w", ID, err)
 	}
 
+	audit.Success(ctx, "auth.deleted", slog.Any("actor_id", ID))
+
 	return nil
 }
 
@@ -276,6 +299,8 @@ func (s *Service) LogoutAll(ctx context.Context, ID uuid.UUID) error {
 		return fmt.Errorf("session delete: %w", err)
 	}
 
+	audit.Success(ctx, "auth.logged_out_all", slog.Any("actor_id", ID))
+
 	return nil
 }
 
@@ -283,6 +308,13 @@ func (s *Service) Logout(ctx context.Context, ID, deviceID uuid.UUID) error {
 	if err := s.sessionRepo.Delete(ctx, ID, deviceID); err != nil {
 		return fmt.Errorf("session delete: %w", err)
 	}
+
+	audit.Success(
+		ctx,
+		"auth.logged_out",
+		slog.Any("actor_id", ID),
+		slog.Any("device_id", deviceID),
+	)
 
 	return nil
 }

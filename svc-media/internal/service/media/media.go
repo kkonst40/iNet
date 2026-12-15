@@ -13,6 +13,7 @@ import (
 
 	errs "github.com/kkonst40/svc-media/internal/domain/errors"
 	"github.com/kkonst40/svc-media/internal/domain/model"
+	"github.com/kkonst40/svc-media/internal/observability/audit"
 	"github.com/kkonst40/svc-media/internal/repository"
 	"github.com/kkonst40/svc-media/internal/service/imaging"
 )
@@ -126,11 +127,30 @@ func (s *Service) Upload(
 		return model.Asset{}, ctx.Err()
 	}
 
+	var (
+		asset model.Asset
+		err   error
+	)
 	if purpose == model.PurposePost || s.processor.Supports(data) {
-		return s.uploadImage(ctx, ownerID, purpose, data, fileName)
+		asset, err = s.uploadImage(ctx, ownerID, purpose, data, fileName)
+	} else {
+		asset, err = s.uploadDocument(ctx, ownerID, purpose, data, contentType, fileName)
+	}
+	if err != nil {
+		return model.Asset{}, err
 	}
 
-	return s.uploadDocument(ctx, ownerID, purpose, data, contentType, fileName)
+	audit.Success(
+		ctx,
+		"media.uploaded",
+		slog.Any("actor_id", ownerID),
+		slog.Any("media_id", asset.ID),
+		slog.String("purpose", string(purpose)),
+		slog.String("kind", string(asset.Kind)),
+		slog.Int64("size_bytes", asset.SizeBytes),
+	)
+
+	return asset, nil
 }
 
 func (s *Service) uploadImage(
@@ -273,6 +293,13 @@ func (s *Service) DeletePending(
 		return mapRepositoryError(err, "delete media %v", mediaID)
 	}
 
+	audit.Success(
+		ctx,
+		"media.deleted",
+		slog.Any("actor_id", ownerID),
+		slog.Any("media_id", mediaID),
+	)
+
 	return nil
 }
 
@@ -312,6 +339,15 @@ func (s *Service) Attach(
 		return nil, mapRepositoryError(err, "attach media to %s %v", resourceType, resourceID)
 	}
 
+	audit.Success(
+		ctx,
+		"media.attached",
+		slog.Any("actor_id", ownerID),
+		slog.String("resource_type", resourceType),
+		slog.Any("resource_id", resourceID),
+		slog.Any("media_ids", mediaIDs),
+	)
+
 	return assets, nil
 }
 
@@ -339,6 +375,14 @@ func (s *Service) Link(
 	if err != nil {
 		return nil, mapRepositoryError(err, "link media to %s %v", resourceType, resourceID)
 	}
+
+	audit.Success(
+		ctx,
+		"media.linked",
+		slog.String("resource_type", resourceType),
+		slog.Any("resource_id", resourceID),
+		slog.Any("media_ids", mediaIDs),
+	)
 
 	return assets, nil
 }
@@ -371,6 +415,14 @@ func (s *Service) Detach(ctx context.Context, resourceType string, resourceID uu
 			)
 		}
 	}
+
+	audit.Success(
+		ctx,
+		"media.detached",
+		slog.String("resource_type", resourceType),
+		slog.Any("resource_id", resourceID),
+		slog.Int("count", len(assets)),
+	)
 
 	return nil
 }

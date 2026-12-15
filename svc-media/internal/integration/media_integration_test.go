@@ -5,9 +5,8 @@ package integration_test
 import (
 	"context"
 	"database/sql"
-	"net/url"
+	"log"
 	"os"
-	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -18,12 +17,58 @@ import (
 	mediarepo "github.com/kkonst40/svc-media/internal/repository/media"
 	"github.com/kkonst40/svc-media/migrations"
 	"github.com/pressly/goose/v3"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
-// These tests require a PostgreSQL instance available through
-// TEST_DATABASE_URL, for example:
-//
-//	TEST_DATABASE_URL=postgres://media_test:media_test@localhost:5436/media_test?sslmode=disable go test -tags=integration ./internal/integration
+var (
+	testPool    *pgxpool.Pool
+	pgContainer *postgres.PostgresContainer
+)
+
+func TestMain(m *testing.M) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	var err error
+	pgContainer, err = postgres.Run(
+		ctx,
+		"postgres:17-alpine",
+		postgres.WithDatabase("media_test"),
+		postgres.WithUsername("media_test"),
+		postgres.WithPassword("media_test"),
+		postgres.BasicWaitStrategies(),
+	)
+	if err != nil {
+		log.Fatalf("start postgres container: %v", err)
+	}
+
+	dsn, err := pgContainer.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		log.Fatalf("postgres connection string: %v", err)
+	}
+
+	if err := applyMigrations(ctx, dsn); err != nil {
+		log.Fatalf("apply media migrations: %v", err)
+	}
+
+	testPool, err = pgxpool.New(ctx, dsn)
+	if err != nil {
+		log.Fatalf("create postgres pool: %v", err)
+	}
+
+	code := m.Run()
+
+	testPool.Close()
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer shutdownCancel()
+	if err := pgContainer.Terminate(shutdownCtx); err != nil {
+		log.Printf("terminate postgres container: %v", err)
+	}
+
+	os.Exit(code)
+}
+
 func TestAttachAndDetachLifecycle(t *testing.T) {
 	pool := setupDB(t)
 	ctx := context.Background()
@@ -186,39 +231,17 @@ func TestCleanupCandidatesIncludesExpiredPending(t *testing.T) {
 func setupDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
-	dsn := os.Getenv("TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
-
-	if parsed, err := url.Parse(dsn); err == nil && strings.HasSuffix(parsed.Path, "/app_db") {
-		t.Fatal("refusing to run media integration tests against app_db; use a dedicated database")
-	}
-
-	if err := applyMigrations(dsn); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
-
-	pool, err := pgxpool.New(context.Background(), dsn)
-	if err != nil {
-		t.Fatalf("connect to database: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
-	if _, err := pool.Exec(
+	if _, err := testPool.Exec(
 		context.Background(),
 		`TRUNCATE TABLE media_links, media_assets`,
 	); err != nil {
 		t.Fatalf("truncate tables: %v", err)
 	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `TRUNCATE TABLE media_links, media_assets`)
-	})
 
-	return pool
+	return testPool
 }
 
-func applyMigrations(dsn string) error {
+func applyMigrations(ctx context.Context, dsn string) error {
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		return err
@@ -233,7 +256,7 @@ func applyMigrations(dsn string) error {
 		return err
 	}
 
-	_, err = provider.Up(context.Background())
+	_, err = provider.Up(ctx)
 	return err
 }
 

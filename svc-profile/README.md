@@ -258,6 +258,7 @@ message UserInfo {
 | `PORT` | HTTP-порт сервиса (`8083`) |
 | `GRPC_PORT` | gRPC-порт для других сервисов (`50052`) |
 | `SSO_URL` | gRPC-адрес `svc-sso` |
+| `ENV`, `LOG_LEVEL` | окружение и логирование |
 | `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | общий контракт JWT (из корневого `.env`) |
 | `DB_*`, `POSTGRES_*` | PostgreSQL |
 | `KAFKA_HOST`, `KAFKA_PORT` | Kafka (consumer `user-events`, producer `profile-events`) |

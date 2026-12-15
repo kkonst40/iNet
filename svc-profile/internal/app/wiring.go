@@ -12,6 +12,7 @@ import (
 	"github.com/kkonst40/svc-profile/internal/api/handler"
 	profilehandler "github.com/kkonst40/svc-profile/internal/api/handler/profile"
 	"github.com/kkonst40/svc-profile/internal/api/limit/ratelimiter"
+	"github.com/kkonst40/svc-profile/internal/api/middleware"
 	"github.com/kkonst40/svc-profile/internal/config"
 	profilepb "github.com/kkonst40/svc-profile/internal/gen/profile"
 	pb "github.com/kkonst40/svc-profile/internal/gen/user"
@@ -91,7 +92,9 @@ func New(cfg *config.Config) (*App, error) {
 
 	outboxCtx, outboxCancel := context.WithCancel(context.Background())
 
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(
+		grpc.UnaryInterceptor(middleware.GRPCUnaryLogger()),
+	)
 	profilepb.RegisterProfileServiceServer(grpcServer, profilehandler.NewGRPC(profileService))
 
 	router := api.NewRouter(

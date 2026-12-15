@@ -1,7 +1,8 @@
 package middleware
 
 import (
-	"log"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"runtime/debug"
 )
@@ -9,8 +10,14 @@ import (
 func Recovery(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
-			if err := recover(); err != nil {
-				log.Printf("PANIC RECOVERED: %v\n%s", err, debug.Stack())
+			if recovered := recover(); recovered != nil {
+				slog.ErrorContext(
+					r.Context(),
+					"panic_recovered",
+					"error", fmt.Sprint(recovered),
+					"stack", string(debug.Stack()),
+				)
+
 				w.WriteHeader(http.StatusInternalServerError)
 			}
 		}()

@@ -5,9 +5,10 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 
+ARG VERSION=dev
 ENV CGO_ENABLED=0
-RUN go build -o server ./cmd/server/main.go && \
-    go build -o migrate ./cmd/migrate/main.go
+RUN go build -ldflags "-X github.com/kkonst40/svc-sso/internal/observability/logger.Version=${VERSION}" -o server ./cmd/server/main.go && \
+    go build -ldflags "-X github.com/kkonst40/svc-sso/internal/observability/logger.Version=${VERSION}" -o migrate ./cmd/migrate/main.go
 
 FROM alpine:3.23
 

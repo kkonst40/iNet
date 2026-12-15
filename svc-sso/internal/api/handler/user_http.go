@@ -3,7 +3,8 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 	"uuid"
@@ -50,28 +51,32 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req dto.LRUUser
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
-		log.Println(err)
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		WriteError(ctx, w, http.StatusBadRequest, "Invalid request body", "invalid_request", err)
 		return
 	}
 
 	deviceID, err := uuid.Parse(r.Header.Get("X-Device-Id"))
 	if err != nil {
-		log.Println(err)
-		http.Error(w, "Invalid X-Device-Id header value", http.StatusBadRequest)
+		WriteError(
+			ctx,
+			w,
+			http.StatusBadRequest,
+			"Invalid X-Device-Id header value",
+			"invalid_device_id",
+			err,
+		)
 		return
 	}
 
 	tokens, err := h.userService.Login(ctx, req.Login, req.Password, deviceID)
 	if err != nil {
-		log.Println(err)
-		errMsg, errCode := mapError(err)
-		http.Error(w, errMsg, errCode)
+		errMsg, errCode, kind := mapError(err)
+		WriteError(ctx, w, errCode, errMsg, kind, err)
 		return
 	}
 
 	h.setRefreshCookie(w, tokens.RefreshToken)
-	writeJSON(w, http.StatusOK, dto.AuthResponse{
+	WriteJSON(ctx, w, http.StatusOK, dto.AuthResponse{
 		AccessToken: tokens.AccessToken,
 		ExpiresIn:   tokens.ExpiresIn,
 	})
@@ -80,22 +85,33 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 // Refresh exchanges the refresh token from the HttpOnly cookie for a new
 // access token. The refresh token is rotated and re-issued as a new cookie.
 func (h *UserHandler) Refresh(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
 	cookie, err := r.Cookie(h.cfg.Refresh.CookieName)
 	if err != nil || cookie.Value == "" {
-		http.Error(w, "Invalid refresh token", http.StatusUnauthorized)
+		if err == nil {
+			err = errors.New("refresh cookie is empty")
+		}
+		WriteError(
+			ctx,
+			w,
+			http.StatusUnauthorized,
+			"Invalid refresh token",
+			"invalid_refresh_token",
+			err,
+		)
 		return
 	}
 
-	tokens, err := h.userService.Refresh(r.Context(), cookie.Value)
+	tokens, err := h.userService.Refresh(ctx, cookie.Value)
 	if err != nil {
-		log.Println(err)
-		errMsg, errCode := mapError(err)
-		http.Error(w, errMsg, errCode)
+		errMsg, errCode, kind := mapError(err)
+		WriteError(ctx, w, errCode, errMsg, kind, err)
 		return
 	}
 
 	h.setRefreshCookie(w, tokens.RefreshToken)
-	writeJSON(w, http.StatusOK, dto.AuthResponse{
+	WriteJSON(ctx, w, http.StatusOK, dto.AuthResponse{
 		AccessToken: tokens.AccessToken,
 		ExpiresIn:   tokens.ExpiresIn,
 	})
@@ -108,11 +124,11 @@ func (h *UserHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	deviceID, err := uuid.Parse(r.Header.Get("X-Device-Id"))
 	if err != nil {
 		if err := h.userService.LogoutAll(ctx, requesterID); err != nil {
-			log.Println(err)
+			slog.WarnContext(ctx, "logout_failed", "scope", "all", "error", err)
 		}
 	} else {
 		if err := h.userService.Logout(ctx, requesterID, deviceID); err != nil {
-			log.Println(err)
+			slog.WarnContext(ctx, "logout_failed", "scope", "device", "error", err)
 		}
 	}
 
@@ -144,31 +160,20 @@ func (h *UserHandler) clearRefreshCookie(w http.ResponseWriter) {
 	})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-
-	if err := json.NewEncoder(w).Encode(v); err != nil {
-		log.Println(err)
-	}
-}
-
 func (h *UserHandler) Create(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	var req dto.LRUUser
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
-		log.Println(err)
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		WriteError(ctx, w, http.StatusBadRequest, "Invalid request body", "invalid_request", err)
 		return
 	}
 
 	err = h.userService.Create(ctx, req.Login, req.Password)
 	if err != nil {
-		log.Println(err)
-		errMsg, errCode := mapError(err)
-		http.Error(w, errMsg, errCode)
+		errMsg, errCode, kind := mapError(err)
+		WriteError(ctx, w, errCode, errMsg, kind, err)
 		return
 	}
 
@@ -182,16 +187,14 @@ func (h *UserHandler) UpdateLogin(w http.ResponseWriter, r *http.Request) {
 	var req dto.LRUUser
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
-		log.Println(err)
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		WriteError(ctx, w, http.StatusBadRequest, "Invalid request body", "invalid_request", err)
 		return
 	}
 
 	err = h.userService.UpdateLogin(ctx, requesterID, req.Login, req.Password)
 	if err != nil {
-		log.Println(err)
-		errMsg, errCode := mapError(err)
-		http.Error(w, errMsg, errCode)
+		errMsg, errCode, kind := mapError(err)
+		WriteError(ctx, w, errCode, errMsg, kind, err)
 		return
 	}
 
@@ -205,16 +208,14 @@ func (h *UserHandler) UpdatePassword(w http.ResponseWriter, r *http.Request) {
 	var req dto.UpdatePasswordRequest
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
-		log.Println(err)
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		WriteError(ctx, w, http.StatusBadRequest, "Invalid request body", "invalid_request", err)
 		return
 	}
 
-	err = h.userService.UpdatePassword(r.Context(), requesterID, req.CurrentPassword, req.NewPassword)
+	err = h.userService.UpdatePassword(ctx, requesterID, req.CurrentPassword, req.NewPassword)
 	if err != nil {
-		log.Println(err)
-		errMsg, errCode := mapError(err)
-		http.Error(w, errMsg, errCode)
+		errMsg, errCode, kind := mapError(err)
+		WriteError(ctx, w, errCode, errMsg, kind, err)
 		return
 	}
 
@@ -228,15 +229,21 @@ func (h *UserHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	idStr := r.PathValue("id")
 	ID, err := uuid.Parse(idStr)
 	if err != nil {
-		log.Println(err)
-		http.Error(w, "Invalid request parameter 'id'", http.StatusBadRequest)
+		WriteError(
+			ctx,
+			w,
+			http.StatusBadRequest,
+			"Invalid request parameter 'id'",
+			"invalid_request",
+			err,
+		)
+		return
 	}
 
-	err = h.userService.Delete(r.Context(), ID, requesterID)
+	err = h.userService.Delete(ctx, ID, requesterID)
 	if err != nil {
-		log.Println(err)
-		errMsg, errCode := mapError(err)
-		http.Error(w, errMsg, errCode)
+		errMsg, errCode, kind := mapError(err)
+		WriteError(ctx, w, errCode, errMsg, kind, err)
 		return
 	}
 

@@ -68,6 +68,7 @@ type CredConfig struct {
 
 type Config struct {
 	Env      string
+	LogLevel string
 	RestPort string
 	GrpcPort string
 	DB       DBConfig
@@ -150,6 +151,7 @@ func Load() (*Config, error) {
 
 	cfg := &Config{
 		Env:      getEnvString("ENV"),
+		LogLevel: os.Getenv("LOG_LEVEL"),
 		RestPort: getEnvString("REST_PORT"),
 		GrpcPort: getEnvString("GRPC_PORT"),
 		DB: DBConfig{

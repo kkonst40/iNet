@@ -207,12 +207,11 @@ go test ./...
 golangci-lint run
 ```
 
-Интеграционные тесты требуют отдельную базу и отказываются работать с
-`app_db`:
+Интеграционные тесты сами поднимают PostgreSQL через testcontainers, поэтому
+нужен только запущенный Docker:
 
 ```bash
-TEST_DATABASE_URL=postgres://media_test:media_test@localhost:5436/media_test?sslmode=disable \
-  go test -tags=integration ./internal/integration
+go test -tags=integration ./internal/integration
 ```
 
 ## Запуск в составе iChat

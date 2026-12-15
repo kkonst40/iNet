@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"sync"
@@ -89,11 +89,13 @@ func New(cfg *config.Config) (*App, error) {
 	router := http.NewServeMux()
 
 	noAuthStack := middleware.CreateStack(
+		middleware.Logger,
 		middleware.Recovery,
 		middleware.Timeout(3*time.Second),
 	)
 
 	authStack := middleware.CreateStack(
+		middleware.Logger,
 		middleware.Recovery,
 		middleware.Timeout(3*time.Second),
 		middleware.Auth(jwtProvider),
@@ -114,7 +116,9 @@ func New(cfg *config.Config) (*App, error) {
 		Handler: router,
 	}
 
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(
+		grpc.UnaryInterceptor(middleware.GRPCUnaryLogger()),
+	)
 	userGRPC := handler.NewUserGRPCHandler(userService)
 	pb.RegisterUserServiceServer(grpcServer, userGRPC)
 
@@ -179,9 +183,9 @@ func (a *App) Shutdown(ctx context.Context) {
 		defer wg.Done()
 
 		if err := a.httpServer.Shutdown(ctx); err != nil {
-			log.Println("HTTP server shutdown error", "error", err.Error())
+			slog.Error("http_server_shutdown_failed", "error", err)
 			if closeErr := a.httpServer.Close(); closeErr != nil {
-				log.Println("HTTP server force close error", "error", closeErr.Error())
+				slog.Error("http_server_force_close_failed", "error", closeErr)
 			}
 		}
 	}()
@@ -199,7 +203,7 @@ func (a *App) Shutdown(ctx context.Context) {
 		select {
 		case <-stopped:
 		case <-ctx.Done():
-			log.Println("gRPC graceful stop timeout", "error", ctx.Err().Error())
+			slog.Error("grpc_graceful_stop_timeout", "error", ctx.Err())
 			a.grpcServer.Stop()
 			<-stopped
 		}
@@ -214,15 +218,15 @@ func (a *App) Shutdown(ctx context.Context) {
 	select {
 	case <-a.outboxDone:
 	case <-ctx.Done():
-		log.Println("Outbox dispatcher shutdown timeout", "error", ctx.Err().Error())
+		slog.Error("outbox_dispatcher_shutdown_timeout", "error", ctx.Err())
 	}
 
 	if err := a.eventProducer.Close(); err != nil {
-		log.Println("Kafka producer close error", "error", err.Error())
+		slog.Error("kafka_producer_close_failed", "error", err)
 	}
 
 	if err := a.redis.Close(); err != nil {
-		log.Println("Redis client close error", "error", err.Error())
+		slog.Error("redis_client_close_failed", "error", err)
 	}
 
 	a.db.Close()

@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -12,6 +12,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/kkonst40/svc-sso/internal/config"
+	"github.com/kkonst40/svc-sso/internal/observability/logger"
 	"github.com/kkonst40/svc-sso/migrations"
 	"github.com/pressly/goose/v3"
 )
@@ -19,8 +20,16 @@ import (
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("Config loading error: %v", err)
+		fmt.Fprintf(os.Stderr, "config loading failed: %v\n", err)
+		os.Exit(1)
 	}
+
+	log, err := logger.New(cfg.Env, cfg.LogLevel, os.Stdout)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "logger initialization failed: %v\n", err)
+		os.Exit(1)
+	}
+	slog.SetDefault(log)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGINT)
 	defer cancel()
@@ -37,11 +46,12 @@ func main() {
 		cfg.DB.DBName,
 	))
 	if err != nil {
-		log.Fatalf("Database open error: %v", err)
+		slog.Error("database_open_failed", "error", err)
+		os.Exit(1)
 	}
 	defer func() {
 		if err := db.Close(); err != nil {
-			log.Printf("Database close error: %v", err)
+			slog.Warn("database_close_failed", "error", err)
 		}
 	}()
 
@@ -49,13 +59,15 @@ func main() {
 
 	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
 	if err != nil {
-		log.Fatalf("Migration provider creating error: %v", err)
+		slog.Error("migration_provider_create_failed", "error", err)
+		os.Exit(1)
 	}
 
 	results, err := provider.Up(ctx)
 	if err != nil {
-		log.Fatalf("Migrations applying error: %v", err)
+		slog.Error("migrations_failed", "error", err)
+		os.Exit(1)
 	}
 
-	log.Printf("Applied %d migration(s)", len(results))
+	slog.Info("migrations_applied", "count", len(results))
 }
