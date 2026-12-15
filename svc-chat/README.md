@@ -20,8 +20,9 @@
 
 - Go 1.27;
 - PostgreSQL 17 (`chat-db`);
-- Redis 8 (`chat-redis`) — кеш `login`, `nickname`, `avatar_url` и
-  одноразовые WebSocket-тикеты;
+- Redis 8 (`chat-redis`) — кеш `login`, `nickname`, `avatar_url`,
+  одноразовые WebSocket-тикеты и Pub/Sub для событий WebSocket между
+  репликами;
 - Kafka — консьюмер `profile-events` с группой
   `chat-profile-consumer-group`;
 - gRPC-клиент `svc-profile` для получения логинов, никнеймов и аватаров;
@@ -123,6 +124,20 @@ GET    /connect?ticket=<one-time-ticket>
 - `CREATE_CHAT`, `UPDATE_CHAT`, `DELETE_CHAT`;
 - `CREATE_CHATUSER`, `UPDATE_CHATUSER`, `DELETE_CHATUSER`.
 
+### Доставка между репликами
+
+События публикуются в Redis Pub/Sub канал `chat:ws:events`
+(`WS_EVENT_CHANNEL`). Каждая реплика `svc-chat` подписана на этот канал,
+получает все события и передаёт их только WebSocket-соединениям, открытым на
+ней. Поэтому несколько реплик работают без sticky sessions: HTTP-запрос может
+попасть на один под, а WebSocket пользователя — на другой; вкладки одного
+пользователя на разных подах получат событие каждая.
+
+Pub/Sub не хранит события и доставляет их по принципу at-most-once. Если
+Redis недоступен, ошибка публикации логируется, но HTTP-запрос не падает:
+сообщение уже сохранено в PostgreSQL. При разрыве WebSocket-соединения
+клиент переподключается автоматически.
+
 ## Вложения
 
 - Браузер загружает файл напрямую в `svc-media`
@@ -184,6 +199,7 @@ WebSocket использует отдельный middleware, который п�
 | `LOGIN_CACHE_TTL` | TTL кеша пользователей, часы |
 | `WSCONNS_PER_IP` | лимит WebSocket-соединений с IP |
 | `WS_TICKET_TTL_SECONDS` | время жизни одноразового тикета |
+| `WS_EVENT_CHANNEL` | Redis Pub/Sub канал событий WebSocket между репликами (по умолчанию `chat:ws:events`) |
 | `REQUEST_TIMEOUT`, `MAX_REQUEST_BODY_BYTES` | HTTP-лимиты |
 | `IP_RATE_*` | ограничение частоты запросов |
 | `ENV`, `LOG_LEVEL` | окружение и логирование |

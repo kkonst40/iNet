@@ -10,6 +10,10 @@ import (
 // DefaultMaxRequestBodyBytes is the default maximum size of a JSON request body.
 const DefaultMaxRequestBodyBytes int64 = 1 << 20
 
+// DefaultWSEventChannel is the Redis Pub/Sub channel used to fan out WebSocket
+// events between svc-chat instances.
+const DefaultWSEventChannel = "chat:ws:events"
+
 type DBConfig struct {
 	Host     string
 	Port     string
@@ -56,6 +60,7 @@ type Config struct {
 	UserInfoCacheTTLHours int
 	WSConnsPerIP          int
 	WSTicketTTLSeconds    int
+	WSEventChannel        string
 	JWT                   JWTConfig
 	DB                    DBConfig
 	Redis                 RedisConfig
@@ -131,6 +136,14 @@ func Load() (*Config, error) {
 		return int(getOptionalEnvInt64(key, int64(defaultValue)))
 	}
 
+	getOptionalEnvString := func(key, defaultValue string) string {
+		val, ok := os.LookupEnv(key)
+		if !ok || strings.TrimSpace(val) == "" {
+			return defaultValue
+		}
+		return strings.TrimSpace(val)
+	}
+
 	cfg := &Config{
 		Env:                   getEnvString("ENV"),
 		LogLevel:              os.Getenv("LOG_LEVEL"),
@@ -144,6 +157,7 @@ func Load() (*Config, error) {
 		UserInfoCacheTTLHours: getEnvInt("LOGIN_CACHE_TTL"),
 		WSConnsPerIP:          getEnvInt("WSCONNS_PER_IP"),
 		WSTicketTTLSeconds:    getOptionalEnvInt("WS_TICKET_TTL_SECONDS", 30),
+		WSEventChannel:        getOptionalEnvString("WS_EVENT_CHANNEL", DefaultWSEventChannel),
 		JWT: JWTConfig{
 			SecretKey: getEnvString("JWT_SECRET"),
 			Issuer:    getEnvString("JWT_ISSUER"),

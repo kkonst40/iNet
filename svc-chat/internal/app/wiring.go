@@ -31,6 +31,7 @@ import (
 	"github.com/kkonst40/svc-chat/internal/service/dispatcher"
 	"github.com/kkonst40/svc-chat/internal/service/eventbus"
 	messageservice "github.com/kkonst40/svc-chat/internal/service/message"
+	"github.com/kkonst40/svc-chat/internal/wsbus"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -69,7 +70,8 @@ func New(cfg *config.Config) (*App, error) {
 		profileClient  = profile.NewClient(pb.NewProfileServiceClient(conn))
 		mediaClient    = media.NewClient(cfg.MediaURL, cfg.MediaInternalToken, time.Duration(cfg.MediaTimeoutSeconds)*time.Second)
 		wsHub          = hub.NewHub()
-		dispatcher     = dispatcher.New(wsHub, chatUserRepo)
+		wsBus          = wsbus.New(redisClient, cfg.WSEventChannel, wsHub)
+		dispatcher     = dispatcher.New(wsBus, chatUserRepo)
 		tokenValidator = auth.NewTokenValidator(cfg)
 		ticketStore    = auth.NewTicketStore(redisClient, time.Duration(cfg.WSTicketTTLSeconds)*time.Second)
 		rateLimiter    = ratelimiter.New(cfg)
@@ -122,6 +124,7 @@ func New(cfg *config.Config) (*App, error) {
 		eventConsumer: eventConsumer,
 		consumerDone:  make(chan struct{}),
 		wsHub:         wsHub,
+		wsBus:         wsBus,
 		rateLimiter:   rateLimiter,
 		redisClient:   redisClient,
 		grpcConn:      conn,

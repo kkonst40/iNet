@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/kkonst40/svc-chat/internal/api/limit/ratelimiter"
 	"github.com/kkonst40/svc-chat/internal/hub"
 	"github.com/kkonst40/svc-chat/internal/service/eventbus"
+	"github.com/kkonst40/svc-chat/internal/wsbus"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 )
@@ -19,6 +21,7 @@ type App struct {
 	eventConsumer *eventbus.Consumer
 	consumerDone  chan struct{}
 	wsHub         *hub.Hub
+	wsBus         *wsbus.Bus
 	rateLimiter   *ratelimiter.IPRateLimiter
 	redisClient   *redis.Client
 	grpcConn      *grpc.ClientConn
@@ -31,7 +34,11 @@ func (a *App) Run(ctx context.Context) error {
 		a.eventConsumer.Run(ctx)
 	}()
 
-	if err := a.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := a.wsBus.Start(ctx); err != nil {
+		return fmt.Errorf("ws event bus start: %w", err)
+	}
+
+	if err := a.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("HTTP serve error: %w", err)
 	}
 
@@ -42,6 +49,8 @@ func (a *App) Shutdown(ctx context.Context) {
 	if err := a.server.Shutdown(ctx); err != nil {
 		slog.Error("server_shutdown_failed", "error", err)
 	}
+
+	a.wsBus.Close()
 
 	if err := a.wsHub.Shutdown(ctx); err != nil {
 		slog.Error("websocket_shutdown_failed", "error", err)

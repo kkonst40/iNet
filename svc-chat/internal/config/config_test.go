@@ -125,3 +125,21 @@ func TestLoad_UnknownEnvironmentIsReturnedAsIs(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "staging", cfg.Env)
 }
+
+func TestLoad_WSEventChannelDefaults(t *testing.T) {
+	setValidEnv(t)
+	t.Setenv("WS_EVENT_CHANNEL", "")
+
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, DefaultWSEventChannel, cfg.WSEventChannel)
+}
+
+func TestLoad_WSEventChannelOverride(t *testing.T) {
+	setValidEnv(t)
+	t.Setenv("WS_EVENT_CHANNEL", " custom:events ")
+
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, "custom:events", cfg.WSEventChannel)
+}
