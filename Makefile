@@ -56,6 +56,7 @@ test-integration:
 	cd svc-sso && go test -tags=integration -count=1 ./internal/integration
 	cd svc-chat && go test -tags=integration -count=1 ./internal/integration
 	cd svc-feed && go test -tags=integration -count=1 ./internal/integration
+	cd svc-profile && go test -tags=integration -count=1 ./internal/integration
 	cd svc-media && go test -tags=integration -count=1 ./internal/integration
 
 lint:

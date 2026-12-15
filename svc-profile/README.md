@@ -308,6 +308,20 @@ docker compose run --rm profile-app ./backfill-avatars
 обновляет строку только если `photo_key` не изменился. Ошибки по отдельным
 профилям логируются, обработка остальных продолжается.
 
+## Тесты
+
+```bash
+go test ./...
+golangci-lint run
+```
+
+Интеграционные тесты поднимают PostgreSQL и Kafka через testcontainers,
+поэтому нужен Docker:
+
+```bash
+go test -tags=integration -count=1 ./internal/integration/...
+```
+
 ## Запуск в составе iChat
 
 Сервис описан в корневом `docker-compose.yaml`:
