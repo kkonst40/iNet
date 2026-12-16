@@ -326,10 +326,17 @@ go test -tags=integration -count=1 ./internal/integration/...
 
 Сервис описан в корневом `docker-compose.yaml`:
 
-- `profile-app` — HTTP-приложение, порт `8083`, и gRPC-сервер, порт `50052`;
-- `profile-db` — PostgreSQL, порт `5435`;
+- `profile-app` — HTTP-приложение, порт `8083`, и gRPC-сервер, порт `50052`
+  внутри Docker-сети;
+- `profile-db` — PostgreSQL, порт `5432` внутри Docker-сети;
 - `profile-db-migrate` — одноразовые миграции;
-- `minio` — общее объектное хранилище (аватарки и фото постов/чата), порты `9002` (API) и `9003` (консоль).
+- `minio` — общее объектное хранилище (аватарки и фото постов/чата), порты
+  `9000` (API) и `9001` (консоль) внутри Docker-сети.
+
+В основном compose наружу опубликован только `nginx` (порт `80`). В
+`docker-compose.dev.yaml` (`make up-dev`) порты дополнительно доступны на
+хосте только через `127.0.0.1`: HTTP `8083`, gRPC `50052`, PostgreSQL `5435`,
+MinIO — `9002` (API) и `9003` (консоль).
 
 Официальные образы MinIO больше не публикуются в Docker Hub, поэтому в compose
 закреплён образ `bitnamilegacy/minio:2025.7.23-debian-12-r5` — это обычный

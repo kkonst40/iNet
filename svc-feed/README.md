@@ -85,5 +85,11 @@ go run ./cmd/migrate
 
 ## Запуск в составе iChat
 
-Сервис описан в корневом `docker-compose.yaml` как `feed-app` (порт `8082`),
-база — `feed-db` (порт `5434`), Redis — `feed-redis` (порт `6381`).
+Сервис описан в корневом `docker-compose.yaml` как `feed-app` (порт `8082`
+внутри Docker-сети), база — `feed-db` (порт `5432` внутри Docker-сети),
+Redis — `feed-redis` (порт `6379` внутри Docker-сети).
+
+В основном compose наружу опубликован только `nginx` (порт `80`). В
+`docker-compose.dev.yaml` (`make up-dev`) порты дополнительно доступны на
+хосте только через `127.0.0.1`: `feed-app` — `8082`, `feed-db` — `5434`,
+`feed-redis` — `6381`.

@@ -221,10 +221,15 @@ go run ./cmd/migrate
 
 Сервис описан в корневом `docker-compose.yaml`:
 
-- `sso-app` — HTTP `8081`, gRPC `50051`;
-- `sso-db` — PostgreSQL, порт `5433`;
-- `sso-redis` — Redis, порт `6380`;
+- `sso-app` — HTTP `8081`, gRPC `50051` внутри Docker-сети;
+- `sso-db` — PostgreSQL, порт `5432` внутри Docker-сети;
+- `sso-redis` — Redis, порт `6379` внутри Docker-сети;
 - `sso-db-migrate` — одноразовые миграции.
+
+В основном compose наружу опубликован только `nginx` (порт `80`). В
+`docker-compose.dev.yaml` (`make up-dev`) порты дополнительно доступны на
+хосте только через `127.0.0.1`: HTTP `8081`, gRPC `50051`, PostgreSQL `5433`,
+Redis `6380`.
 
 nginx проксирует `/api/sso/` в `sso-app:8081`. Внутренние сервисы обращаются
 к gRPC по адресу `sso-app:50051`.

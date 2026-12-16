@@ -1,10 +1,15 @@
 PROJECT_NAME ?= $(notdir $(CURDIR))
 COMPOSE ?= docker compose --project-name $(PROJECT_NAME)
+COMPOSE_DEV ?= $(COMPOSE) -f docker-compose.dev.yaml
 GOPROXY ?= https://proxy.golang.org,direct
 
 up:
 	$(COMPOSE) up -d --build
 	$(COMPOSE) restart nginx
+
+up-dev:
+	$(COMPOSE_DEV) up -d --build
+	$(COMPOSE_DEV) restart nginx
 
 up-no-build:
 	$(COMPOSE) up -d --no-build

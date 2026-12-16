@@ -30,13 +30,36 @@ cp .env.example .env
 for s in svc-sso svc-chat svc-feed svc-profile svc-media; do cp "$s/.env.example" "$s/.env"; done
 ```
 
-Запуск всего стека:
+### Обычный запуск
 
 ```bash
+make up
+# или
 docker compose up -d --build
 ```
 
-После старта приложение доступно по адресу **http://localhost** (nginx, порт 80). Применить миграции БД можно командой `make migrate`, остановить стек — `docker compose down`.
+`docker-compose.yaml` — самостоятельный compose для обычного запуска: наружу
+публикуется только `nginx` (порт `80`). Остальные сервисы, PostgreSQL, Redis,
+Kafka и MinIO доступны только внутри Docker-сети. После старта приложение
+доступно по адресу **http://localhost** (и по LAN-IP компьютера с других
+устройств, если firewall разрешает входящий TCP `80`). Применить миграции БД
+можно командой `make migrate`, остановить стек — `make down` или
+`docker compose down`.
+
+### Запуск для локальной разработки
+
+```bash
+make up-dev
+# или
+docker compose -f docker-compose.dev.yaml up -d --build
+```
+
+`docker-compose.dev.yaml` — самостоятельный файл, его не нужно объединять с
+основным. Он публикует порты сервисов для прямой отладки, но только на
+`127.0.0.1`: HTTP-порты приложений `8080`–`8084`, gRPC `50051`/`50052`,
+PostgreSQL `5432`–`5436`, Redis `6379`–`6381`, Kafka `9092`, Kafka UI `9000`
+и MinIO `9002` (API) / `9003` (консоль). `nginx` по-прежнему доступен на
+порту `80`.
 
 ## Документация
 

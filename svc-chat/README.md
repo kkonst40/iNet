@@ -222,10 +222,14 @@ go run ./cmd/migrate
 
 Сервис описан в корневом `docker-compose.yaml`:
 
-- `chat-app` — HTTP и WebSocket, порт `8080`;
-- `chat-db` — PostgreSQL, порт `5432`;
-- `chat-redis` — Redis, порт `6379`;
+- `chat-app` — HTTP и WebSocket, порт `8080` внутри Docker-сети;
+- `chat-db` — PostgreSQL, порт `5432` внутри Docker-сети;
+- `chat-redis` — Redis, порт `6379` внутри Docker-сети;
 - `chat-db-migrate` — одноразовые миграции.
+
+В основном compose наружу опубликован только `nginx` (порт `80`). В
+`docker-compose.dev.yaml` (`make up-dev`) порты дополнительно доступны на
+хосте только через `127.0.0.1`: HTTP `8080`, PostgreSQL `5432`, Redis `6379`.
 
 nginx проксирует:
 

@@ -1,3 +1,5 @@
+# Основной compose: наружу публикуется только nginx (порт 80).
+# Для локальной отладки с портами сервисов используйте docker-compose.dev.yaml.
 services:
   nginx:
     container_name: nginx
@@ -24,8 +26,6 @@ services:
   kafka:
     container_name: kafka
     image: apache/kafka:latest
-    ports:
-      - "9092:9092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -66,8 +66,6 @@ services:
   kafka-ui:
     container_name: kafka-ui
     image: provectuslabs/kafka-ui:latest
-    ports:
-      - "9000:8080"
     environment:
       KAFKA_CLUSTERS_0_NAME: local-cluster
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
@@ -80,8 +78,6 @@ services:
     restart: always
     env_file:
       - ./svc-sso/.env
-    ports:
-      - "5433:5432"
     volumes:
       - sso_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -98,8 +94,6 @@ services:
       "redis-server",
       "--maxmemory", "256mb"
     ]
-    ports:
-      - "6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -138,9 +132,6 @@ services:
     env_file:
       - ./svc-sso/.env
       - .env
-    ports:
-      - "8081:8081"
-      - "50051:50051"
 
   chat-db:
     container_name: chat-db
@@ -148,8 +139,6 @@ services:
     restart: always
     env_file:
       - ./svc-chat/.env
-    ports:
-      - "5432:5432"
     volumes:
       - chat_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -182,8 +171,6 @@ services:
       "--maxmemory", "512mb",
       "--maxmemory-policy", "allkeys-lru"
     ]
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -211,8 +198,6 @@ services:
     env_file:
       - ./svc-chat/.env
       - .env
-    ports:
-      - "8080:8080"
 
   feed-db:
     container_name: feed-db
@@ -220,8 +205,6 @@ services:
     restart: always
     env_file:
       - ./svc-feed/.env
-    ports:
-      - "5434:5432"
     volumes:
       - feed_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -254,8 +237,6 @@ services:
       "--maxmemory", "256mb",
       "--maxmemory-policy", "allkeys-lru"
     ]
-    ports:
-      - "6381:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -283,8 +264,6 @@ services:
     env_file:
       - ./svc-feed/.env
       - .env
-    ports:
-      - "8082:8082"
 
   profile-app:
     container_name: profile-app
@@ -305,9 +284,6 @@ services:
     env_file:
       - ./svc-profile/.env
       - .env
-    ports:
-      - "8083:8083"
-      - "50052:50052"
 
   profile-db:
     container_name: profile-db
@@ -315,8 +291,6 @@ services:
     restart: always
     env_file:
       - ./svc-profile/.env
-    ports:
-      - "5435:5432"
     volumes:
       - profile_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -349,9 +323,6 @@ services:
     restart: always
     env_file:
       - ./svc-profile/.env
-    ports:
-      - "9002:9000"
-      - "9003:9001"
     volumes:
       - minio_data:/bitnami/minio/data
     healthcheck:
@@ -367,8 +338,6 @@ services:
     restart: always
     env_file:
       - ./svc-media/.env
-    ports:
-      - "5436:5432"
     volumes:
       - media_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -407,8 +376,6 @@ services:
     env_file:
       - ./svc-media/.env
       - .env
-    ports:
-      - "8084:8084"
 
 volumes:
   sso_pgdata:

@@ -218,11 +218,16 @@ go test -tags=integration ./internal/integration
 
 Сервис описан в корневом `docker-compose.yaml`:
 
-- `media-app` — HTTP-приложение, порт `8084`;
-- `media-db` — PostgreSQL, порт `5436`;
+- `media-app` — HTTP-приложение, порт `8084` внутри Docker-сети;
+- `media-db` — PostgreSQL, порт `5432` внутри Docker-сети;
 - `media-db-migrate` — одноразовые миграции;
-- `minio` — общее объектное хранилище, порты `9002` (API) и `9003`
-  (консоль).
+- `minio` — общее объектное хранилище, порты `9000` (API) и `9001`
+  (консоль) внутри Docker-сети.
+
+В основном compose наружу опубликован только `nginx` (порт `80`). В
+`docker-compose.dev.yaml` (`make up-dev`) порты дополнительно доступны на
+хосте только через `127.0.0.1`: `media-app` — `8084`, `media-db` — `5436`,
+MinIO — `9002` (API) и `9003` (консоль).
 
 При старте сервис сам создаёт бакеты и включает анонимное чтение для
 `media-public`.

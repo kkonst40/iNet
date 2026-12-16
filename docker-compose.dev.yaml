@@ -1,0 +1,421 @@
+# Самостоятельный dev-compose: порты сервисов опубликованы только на 127.0.0.1
+# (nginx по-прежнему доступен на порту 80). Запуск: make up-dev
+services:
+  nginx:
+    container_name: nginx
+    image: nginx:1.31.11-alpine
+    restart: always
+    ports:
+      - "80:80"
+    # После изменения pages/nginx.conf: make reload-nginx
+    volumes:
+      - ./pages/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./pages:/usr/share/nginx/pages:ro
+    depends_on:
+      sso-app:
+        condition: service_started
+      chat-app:
+        condition: service_started
+      feed-app:
+        condition: service_started
+      profile-app:
+        condition: service_started
+      media-app:
+        condition: service_started
+
+  kafka:
+    container_name: kafka
+    image: apache/kafka:latest
+    ports:
+      - "127.0.0.1:9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list >/dev/null 2>&1",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  kafka-init:
+    container_name: kafka-init
+    image: apache/kafka:latest
+    depends_on:
+      kafka:
+        condition: service_healthy
+    # Топики описаны declaratively в kafka/topics.txt; этот скрипт обходит
+    # файл и создаёт каждый топик с --if-not-exists. Сервис запускается
+    # автоматически перед apps.
+    volumes:
+      - ./kafka:/kafka-setup:ro
+    entrypoint: ["/bin/bash", "/kafka-setup/init-topics.sh"]
+    restart: "no"
+
+  kafka-ui:
+    container_name: kafka-ui
+    image: provectuslabs/kafka-ui:latest
+    ports:
+      - "127.0.0.1:9000:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local-cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    depends_on:
+      - kafka
+
+  sso-db:
+    container_name: sso-db
+    image: postgres:17
+    restart: always
+    env_file:
+      - ./svc-sso/.env
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - sso_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  sso-redis:
+    container_name: sso-redis
+    image: redis:8
+    restart: always
+    command: [
+      "redis-server",
+      "--maxmemory", "256mb"
+    ]
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  sso-db-migrate:
+    container_name: sso-db-migrate
+    build:
+      context: ./svc-sso
+      dockerfile: Dockerfile
+    command: ["./migrate"]
+    restart: "no"
+    profiles: ["migrate"]
+    depends_on:
+      sso-db:
+        condition: service_healthy
+    env_file:
+      - ./svc-sso/.env
+      - .env
+
+  sso-app:
+    container_name: sso-app
+    build:
+      context: ./svc-sso
+      dockerfile: Dockerfile
+    restart: on-failure
+    stop_grace_period: 15s
+    depends_on:
+      sso-db:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      sso-redis:
+        condition: service_healthy
+    env_file:
+      - ./svc-sso/.env
+      - .env
+    ports:
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:50051:50051"
+
+  chat-db:
+    container_name: chat-db
+    image: postgres:17
+    restart: always
+    env_file:
+      - ./svc-chat/.env
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - chat_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  chat-db-migrate:
+    container_name: chat-db-migrate
+    build:
+      context: ./svc-chat
+      dockerfile: Dockerfile
+    command: ["./migrate"]
+    restart: "no"
+    profiles: ["migrate"]
+    depends_on:
+      chat-db:
+        condition: service_healthy
+    env_file:
+      - ./svc-chat/.env
+      - .env
+
+  chat-redis:
+    container_name: chat-redis
+    image: redis:8
+    restart: always
+    command: [
+      "redis-server",
+      "--maxmemory", "512mb",
+      "--maxmemory-policy", "allkeys-lru"
+    ]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  chat-app:
+    container_name: chat-app
+    build:
+      context: ./svc-chat
+      dockerfile: Dockerfile
+    restart: on-failure
+    stop_grace_period: 15s
+    depends_on:
+      chat-db:
+        condition: service_healthy
+      chat-redis:
+        condition: service_healthy
+      profile-app:
+        condition: service_started
+      media-app:
+        condition: service_started
+      kafka-init:
+        condition: service_completed_successfully
+    env_file:
+      - ./svc-chat/.env
+      - .env
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  feed-db:
+    container_name: feed-db
+    image: postgres:17
+    restart: always
+    env_file:
+      - ./svc-feed/.env
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - feed_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  feed-db-migrate:
+    container_name: feed-db-migrate
+    build:
+      context: ./svc-feed
+      dockerfile: Dockerfile
+    command: ["./migrate"]
+    restart: "no"
+    profiles: ["migrate"]
+    depends_on:
+      feed-db:
+        condition: service_healthy
+    env_file:
+      - ./svc-feed/.env
+      - .env
+
+  feed-redis:
+    container_name: feed-redis
+    image: redis:8
+    restart: always
+    command: [
+      "redis-server",
+      "--maxmemory", "256mb",
+      "--maxmemory-policy", "allkeys-lru"
+    ]
+    ports:
+      - "127.0.0.1:6381:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  feed-app:
+    container_name: feed-app
+    build:
+      context: ./svc-feed
+      dockerfile: Dockerfile
+    restart: on-failure
+    stop_grace_period: 15s
+    depends_on:
+      feed-db:
+        condition: service_healthy
+      feed-redis:
+        condition: service_healthy
+      profile-app:
+        condition: service_started
+      media-app:
+        condition: service_started
+      kafka-init:
+        condition: service_completed_successfully
+    env_file:
+      - ./svc-feed/.env
+      - .env
+    ports:
+      - "127.0.0.1:8082:8082"
+
+  profile-app:
+    container_name: profile-app
+    build:
+      context: ./svc-profile
+      dockerfile: Dockerfile
+    restart: on-failure
+    stop_grace_period: 15s
+    depends_on:
+      profile-db:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      minio:
+        condition: service_healthy
+      sso-app:
+        condition: service_started
+    env_file:
+      - ./svc-profile/.env
+      - .env
+    ports:
+      - "127.0.0.1:8083:8083"
+      - "127.0.0.1:50052:50052"
+
+  profile-db:
+    container_name: profile-db
+    image: postgres:17
+    restart: always
+    env_file:
+      - ./svc-profile/.env
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - profile_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  profile-db-migrate:
+    container_name: profile-db-migrate
+    build:
+      context: ./svc-profile
+      dockerfile: Dockerfile
+    command: ["./migrate"]
+    restart: "no"
+    profiles: ["migrate"]
+    depends_on:
+      profile-db:
+        condition: service_healthy
+    env_file:
+      - ./svc-profile/.env
+      - .env
+
+  minio:
+    container_name: minio
+    # Official MinIO images are no longer published on Docker Hub. This pinned
+    # Bitnami build still ships the standard MinIO S3 server. The instance is
+    # shared by svc-profile (avatars) and svc-media (post/chat images).
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    restart: always
+    env_file:
+      - ./svc-profile/.env
+    ports:
+      - "127.0.0.1:9002:9000"
+      - "127.0.0.1:9003:9001"
+    volumes:
+      - minio_data:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000'"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  media-db:
+    container_name: media-db
+    image: postgres:17
+    restart: always
+    env_file:
+      - ./svc-media/.env
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - media_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  media-db-migrate:
+    container_name: media-db-migrate
+    build:
+      context: ./svc-media
+      dockerfile: Dockerfile
+    command: ["./migrate"]
+    restart: "no"
+    profiles: ["migrate"]
+    depends_on:
+      media-db:
+        condition: service_healthy
+    env_file:
+      - ./svc-media/.env
+      - .env
+
+  media-app:
+    container_name: media-app
+    build:
+      context: ./svc-media
+      dockerfile: Dockerfile
+    restart: on-failure
+    stop_grace_period: 15s
+    depends_on:
+      media-db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    env_file:
+      - ./svc-media/.env
+      - .env
+    ports:
+      - "127.0.0.1:8084:8084"
+
+volumes:
+  sso_pgdata:
+  chat_pgdata:
+  feed_pgdata:
+  profile_pgdata:
+  media_pgdata:
+  minio_data:
