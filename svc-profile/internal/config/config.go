@@ -28,6 +28,9 @@ const (
 	// image before it is fully decoded.
 	DefaultAvatarMaxSourceDimension = 8192
 
+	// DefaultMetricsPort is the port serving Prometheus metrics.
+	DefaultMetricsPort = "9090"
+
 	defaultNicknameMaxLength = 64
 	defaultBioMaxLength      = 500
 )
@@ -89,6 +92,7 @@ type Config struct {
 	LogLevel              string
 	Port                  string
 	GRPCPort              string
+	MetricsPort           string
 	SSOAddress            string
 	RequestTimeoutSeconds int
 	MaxRequestBodyBytes   int64
@@ -196,6 +200,7 @@ func Load() (*Config, error) {
 		LogLevel:              os.Getenv("LOG_LEVEL"),
 		Port:                  getEnvString("PORT"),
 		GRPCPort:              getEnvString("GRPC_PORT"),
+		MetricsPort:           getOptionalString("METRICS_PORT", DefaultMetricsPort),
 		SSOAddress:            getEnvString("SSO_URL"),
 		RequestTimeoutSeconds: getEnvInt("REQUEST_TIMEOUT"),
 		MaxRequestBodyBytes:   getOptionalInt64("MAX_REQUEST_BODY_BYTES", DefaultMaxRequestBodyBytes),

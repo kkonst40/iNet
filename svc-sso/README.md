@@ -189,7 +189,7 @@ Kafka-key — `user_<user_id>`, поэтому события одного по�
 
 | Переменная | Назначение |
 | --- | --- |
-| `REST_PORT` | HTTP-порт (`8081`) |
+| `REST_PORT` | HTTP-порт внутри Docker-сети (`8080`) |
 | `GRPC_PORT` | gRPC-порт (`50051`) |
 | `DB_*`, `POSTGRES_*` | PostgreSQL |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB` | Redis сессий |
@@ -221,7 +221,7 @@ go run ./cmd/migrate
 
 Сервис описан в корневом `docker-compose.yaml`:
 
-- `sso-app` — HTTP `8081`, gRPC `50051` внутри Docker-сети;
+- `sso-app` — HTTP `8080`, gRPC `50051` внутри Docker-сети;
 - `sso-db` — PostgreSQL, порт `5432` внутри Docker-сети;
 - `sso-redis` — Redis, порт `6379` внутри Docker-сети;
 - `sso-db-migrate` — одноразовые миграции.
@@ -231,7 +231,7 @@ go run ./cmd/migrate
 хосте только через `127.0.0.1`: HTTP `8081`, gRPC `50051`, PostgreSQL `5433`,
 Redis `6380`.
 
-nginx проксирует `/api/sso/` в `sso-app:8081`. Внутренние сервисы обращаются
+nginx проксирует `/api/sso/` в `sso-app:8080`. Внутренние сервисы обращаются
 к gRPC по адресу `sso-app:50051`.
 
 ## Границы ответственности

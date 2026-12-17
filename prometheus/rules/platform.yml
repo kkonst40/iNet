@@ -1,0 +1,106 @@
+groups:
+  - name: availability
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"svc-.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Сервис {{ $labels.job }} недоступен для Prometheus"
+          description: "Prometheus не может собрать метрики с {{ $labels.instance }} (job {{ $labels.job }}) дольше 1 минуты. Проверьте контейнер и логи сервиса."
+
+  - name: http
+    rules:
+      - alert: HighHTTP5xxRate
+        expr: |
+          (
+            sum by (job) (rate(http_requests_total{job=~"svc-.*",status=~"5.."}[5m]))
+            /
+            clamp_min(sum by (job) (rate(http_requests_total{job=~"svc-.*"}[5m])), 1e-9)
+            > 0.05
+          )
+          and on (job)
+          (
+            sum by (job) (rate(http_requests_total{job=~"svc-.*"}[5m])) > 0.2
+          )
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Рост 5xx в {{ $labels.job }}: {{ $value | humanizePercentage }}"
+          description: "Доля HTTP-ответов 5xx выше 5% при трафике больше 0.2 req/s в течение 5 минут."
+
+      - alert: HighHTTP429Rate
+        expr: |
+          (
+            sum by (job) (rate(http_requests_total{job=~"svc-.*",status="429"}[5m]))
+            /
+            clamp_min(sum by (job) (rate(http_requests_total{job=~"svc-.*"}[5m])), 1e-9)
+            > 0.2
+          )
+          and on (job)
+          (
+            sum by (job) (rate(http_requests_total{job=~"svc-.*"}[5m])) > 0.2
+          )
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Много ответов 429 в {{ $labels.job }}: {{ $value | humanizePercentage }}"
+          description: "Доля HTTP-ответов 429 выше 20% при трафике больше 0.2 req/s в течение 5 минут."
+
+      - alert: HighHTTPLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, job) (
+              rate(http_request_duration_seconds_bucket{job=~"svc-(sso|chat|feed|profile)"}[5m])
+            )
+          ) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Высокая задержка HTTP в {{ $labels.job }} (p95 больше 1 c)"
+          description: "95-й процентиль длительности HTTP-запросов выше 1 секунды в течение 5 минут. svc-media исключён: загрузки и обработка файлов могут быть долгими."
+
+  - name: grpc
+    rules:
+      - alert: HighGRPCServerErrorRate
+        expr: |
+          (
+            sum by (job) (rate(grpc_server_handled_total{job=~"svc-.*",code=~"Internal|Unavailable|DeadlineExceeded|Unknown|ResourceExhausted"}[5m]))
+            /
+            clamp_min(sum by (job) (rate(grpc_server_handled_total{job=~"svc-.*"}[5m])), 1e-9)
+            > 0.05
+          )
+          and on (job)
+          (
+            sum by (job) (rate(grpc_server_handled_total{job=~"svc-.*"}[5m])) > 0.2
+          )
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки gRPC-сервера в {{ $labels.job }}: {{ $value | humanizePercentage }}"
+          description: "Доля серверных ошибок gRPC выше 5% при трафике больше 0.2 req/s в течение 5 минут."
+
+      - alert: HighGRPCClientErrorRate
+        expr: |
+          (
+            sum by (job) (rate(grpc_client_requests_total{job=~"svc-.*",code=~"Internal|Unavailable|DeadlineExceeded|Unknown|ResourceExhausted"}[5m]))
+            /
+            clamp_min(sum by (job) (rate(grpc_client_requests_total{job=~"svc-.*"}[5m])), 1e-9)
+            > 0.05
+          )
+          and on (job)
+          (
+            sum by (job) (rate(grpc_client_requests_total{job=~"svc-.*"}[5m])) > 0.2
+          )
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки gRPC-клиента в {{ $labels.job }}: {{ $value | humanizePercentage }}"
+          description: "Доля ошибок исходящих gRPC-вызовов выше 5% при трафике больше 0.2 req/s в течение 5 минут."

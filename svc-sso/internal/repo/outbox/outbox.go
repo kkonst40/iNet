@@ -168,6 +168,27 @@ func (r *Repo) MarkPublished(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
+// PendingStats returns the number of unpublished outbox events and the age in
+// seconds of the oldest unpublished event.
+func (r *Repo) PendingStats(ctx context.Context) (int64, float64, error) {
+	const query = `
+		SELECT count(*),
+		       COALESCE(EXTRACT(EPOCH FROM now() - min(created_at)), 0)::float8
+		FROM outbox
+		WHERE published_at IS NULL
+	`
+
+	var (
+		pending   int64
+		oldestAge float64
+	)
+	if err := r.db.QueryRow(ctx, query).Scan(&pending, &oldestAge); err != nil {
+		return 0, 0, fmt.Errorf("%w: outbox stats: %w", errs.ErrDatabase, err)
+	}
+
+	return pending, oldestAge, nil
+}
+
 // MarkFailed records a delivery error and schedules the next attempt.
 func (r *Repo) MarkFailed(ctx context.Context, id uuid.UUID, reason string, retryAt time.Time) error {
 	const query = `

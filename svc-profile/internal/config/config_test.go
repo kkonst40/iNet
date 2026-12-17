@@ -7,8 +7,8 @@ import (
 func TestLoadUsesDefaults(t *testing.T) {
 	required := map[string]string{
 		"ENV":                      "dev",
-		"PORT":                     "8083",
-		"GRPC_PORT":                "50052",
+		"PORT":                     "8080",
+		"GRPC_PORT":                "50051",
 		"SSO_URL":                  "sso-app:50051",
 		"REQUEST_TIMEOUT":          "5",
 		"JWT_SECRET":               "secret",

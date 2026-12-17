@@ -11,6 +11,7 @@ import (
 	mediahandler "github.com/kkonst40/svc-media/internal/api/handler/media"
 	"github.com/kkonst40/svc-media/internal/api/limit/ratelimiter"
 	"github.com/kkonst40/svc-media/internal/config"
+	"github.com/kkonst40/svc-media/internal/observability/metrics"
 	mediarepo "github.com/kkonst40/svc-media/internal/repository/media"
 	"github.com/kkonst40/svc-media/internal/service/auth"
 	"github.com/kkonst40/svc-media/internal/service/imaging"
@@ -23,6 +24,7 @@ func New(cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	metrics.RegisterDBPool(db)
 	slog.Info("database_connected")
 
 	store, err := storage.NewS3(cfg)
@@ -78,11 +80,13 @@ func New(cfg *config.Config) (*App, error) {
 		Addr:    ":" + cfg.Port,
 		Handler: router,
 	}
+	metricsServer := metrics.NewServer(":" + cfg.MetricsPort)
 
 	slog.Info("http_server_initialized")
 
 	return &App{
 		server:          server,
+		metricsServer:   metricsServer,
 		rateLimiter:     rateLimiter,
 		mediaService:    mediaService,
 		cleanupInterval: cfg.Limits.CleanupInterval,

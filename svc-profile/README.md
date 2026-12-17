@@ -162,7 +162,7 @@ center-crop в квадрат, JPEG для непрозрачных изобра
 ## gRPC API
 
 Внутренний контракт описан в `proto/profile.proto` и слушает `GRPC_PORT`
-(по умолчанию `50052`). Он нужен сервисам, которые показывают публичные имена
+(по умолчанию `50051`). Он нужен сервисам, которые показывают публичные имена
 пользователей.
 
 ```proto
@@ -255,8 +255,8 @@ message UserInfo {
 
 | Переменная | Назначение |
 | --- | --- |
-| `PORT` | HTTP-порт сервиса (`8083`) |
-| `GRPC_PORT` | gRPC-порт для других сервисов (`50052`) |
+| `PORT` | HTTP-порт внутри Docker-сети (`8080`) |
+| `GRPC_PORT` | gRPC-порт внутри Docker-сети (`50051`) |
 | `SSO_URL` | gRPC-адрес `svc-sso` |
 | `ENV`, `LOG_LEVEL` | окружение и логирование |
 | `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | общий контракт JWT (из корневого `.env`) |
@@ -326,7 +326,7 @@ go test -tags=integration -count=1 ./internal/integration/...
 
 Сервис описан в корневом `docker-compose.yaml`:
 
-- `profile-app` — HTTP-приложение, порт `8083`, и gRPC-сервер, порт `50052`
+- `profile-app` — HTTP-приложение, порт `8080`, и gRPC-сервер, порт `50051`
   внутри Docker-сети;
 - `profile-db` — PostgreSQL, порт `5432` внутри Docker-сети;
 - `profile-db-migrate` — одноразовые миграции;
@@ -361,7 +361,7 @@ docker compose build --progress=plain \
 
 nginx проксирует:
 
-- `/api/profile/` → `profile-app:8083`;
+- `/api/profile/` → `profile-app:8080`;
 - `/media/` → `minio:9000/profile-media/`.
 
 ## Ограничения текущей версии

@@ -12,6 +12,7 @@ import (
 	errs "github.com/kkonst40/svc-profile/internal/domain/errors"
 	"github.com/kkonst40/svc-profile/internal/domain/model"
 	"github.com/kkonst40/svc-profile/internal/observability/audit"
+	"github.com/kkonst40/svc-profile/internal/observability/metrics"
 	"github.com/kkonst40/svc-profile/internal/service/avatar"
 	"github.com/kkonst40/svc-profile/internal/service/storage"
 )
@@ -397,6 +398,7 @@ func (s *Service) UpdateMe(
 	}
 
 	audit.Success(ctx, "profile.updated", slog.String("actor_id", userID.String()))
+	metrics.IncProfileUpdated()
 
 	return s.withPhotoURL(profile), nil
 }
@@ -407,7 +409,11 @@ func (s *Service) UploadPhoto(
 	login string,
 	data []byte,
 	contentType string,
-) (model.Profile, error) {
+) (result model.Profile, err error) {
+	defer func() {
+		metrics.IncProfilePhotoUpload(photoUploadResult(err))
+	}()
+
 	if len(data) == 0 {
 		return model.Profile{}, fmt.Errorf("%w: photo is empty", errs.ErrInvalidRequest)
 	}
@@ -659,4 +665,25 @@ var allowedPhotoTypes = map[string]string{
 	"image/png":  ".png",
 	"image/webp": ".webp",
 	"image/gif":  ".gif",
+}
+
+func photoUploadResult(err error) string {
+	switch {
+	case err == nil:
+		return "ok"
+	case errors.Is(err, errs.ErrPhotoTooLarge):
+		return "too_large"
+	case errors.Is(err, errs.ErrUnsupportedPhotoType):
+		return "unsupported_type"
+	case errors.Is(err, errs.ErrInvalidImage):
+		return "invalid_image"
+	case errors.Is(err, errs.ErrImageTooLarge):
+		return "image_too_large"
+	case errors.Is(err, errs.ErrInvalidRequest):
+		return "invalid_request"
+	case errors.Is(err, errs.ErrExternalService):
+		return "external_service"
+	default:
+		return "error"
+	}
 }

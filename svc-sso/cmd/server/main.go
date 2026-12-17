@@ -32,6 +32,7 @@ func main() {
 		"application_starting",
 		"listen_addr", ":"+cfg.RestPort,
 		"grpc_addr", ":"+cfg.GrpcPort,
+		"metrics_addr", ":"+cfg.MetricsPort,
 	)
 
 	application, err := app.New(cfg)

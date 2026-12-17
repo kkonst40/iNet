@@ -13,6 +13,7 @@ import (
 	"github.com/kkonst40/svc-chat/internal/domain/event"
 	"github.com/kkonst40/svc-chat/internal/domain/model"
 	"github.com/kkonst40/svc-chat/internal/observability/audit"
+	"github.com/kkonst40/svc-chat/internal/observability/metrics"
 	"github.com/kkonst40/svc-chat/internal/repository"
 )
 
@@ -235,6 +236,12 @@ func (s *Service) CreateMessage(
 	}
 	slog.DebugContext(ctx, "message_created", "message_id", msg.ID, "chat_id", chatID)
 
+	messageKind := "text"
+	if len(attachmentIDs) > 0 {
+		messageKind = "media"
+	}
+	metrics.IncChatMessageCreated(messageKind)
+
 	if err := s.publishCreateMessage(ctx, msg); err != nil {
 		return nil, err
 	}
@@ -324,6 +331,7 @@ func (s *Service) ForwardMessage(ctx context.Context, requesterID, targetChatID,
 		return nil, fmt.Errorf("create forwarded message: %w", err)
 	}
 	slog.DebugContext(ctx, "message_forwarded", "message_id", msg.ID, "target_chat_id", targetChatID)
+	metrics.IncChatMessageForwarded()
 
 	if err := s.publishCreateMessage(ctx, msg); err != nil {
 		return nil, err

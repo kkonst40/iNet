@@ -7,6 +7,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/kkonst40/svc-sso/internal/observability/metrics"
 	outboxrepo "github.com/kkonst40/svc-sso/internal/repo/outbox"
 )
 
@@ -82,10 +83,12 @@ func (d *Dispatcher) process(ctx context.Context) {
 	records, err := d.repo.FetchPending(ctx, d.batchSize)
 	if err != nil {
 		if ctx.Err() == nil {
+			metrics.IncOutboxFetchError()
 			d.logger.Error("outbox_fetch_failed", "error", err)
 		}
 		return
 	}
+	metrics.ObserveOutboxBatch(len(records))
 
 	if len(records) == 0 {
 		return
@@ -121,6 +124,7 @@ func (d *Dispatcher) process(ctx context.Context) {
 			continue
 		}
 
+		metrics.IncOutboxPublished()
 		published++
 	}
 
@@ -134,6 +138,8 @@ func (d *Dispatcher) process(ctx context.Context) {
 }
 
 func (d *Dispatcher) fail(ctx context.Context, record outboxrepo.Record, cause error) {
+	metrics.IncOutboxPublishFailed()
+
 	retryAt := time.Now().Add(retryDelay(record.Attempts))
 
 	d.logger.Error(

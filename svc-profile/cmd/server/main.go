@@ -28,7 +28,7 @@ func main() {
 	}
 	slog.SetDefault(log)
 
-	slog.Info("application_starting", "listen_addr", ":"+cfg.Port)
+	slog.Info("application_starting", "listen_addr", ":"+cfg.Port, "metrics_addr", ":"+cfg.MetricsPort)
 
 	application, err := app.New(cfg)
 	if err != nil {

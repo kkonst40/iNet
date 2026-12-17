@@ -18,6 +18,7 @@ import (
 
 type App struct {
 	server        *http.Server
+	metricsServer *http.Server
 	eventConsumer *eventbus.Consumer
 	consumerDone  chan struct{}
 	wsHub         *hub.Hub
@@ -38,6 +39,12 @@ func (a *App) Run(ctx context.Context) error {
 		return fmt.Errorf("ws event bus start: %w", err)
 	}
 
+	go func() {
+		if err := a.metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("metrics_server_failed", "error", err)
+		}
+	}()
+
 	if err := a.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("HTTP serve error: %w", err)
 	}
@@ -48,6 +55,9 @@ func (a *App) Run(ctx context.Context) error {
 func (a *App) Shutdown(ctx context.Context) {
 	if err := a.server.Shutdown(ctx); err != nil {
 		slog.Error("server_shutdown_failed", "error", err)
+	}
+	if err := a.metricsServer.Shutdown(ctx); err != nil {
+		slog.Error("metrics_server_shutdown_failed", "error", err)
 	}
 
 	a.wsBus.Close()

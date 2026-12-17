@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/kkonst40/svc-media/internal/config"
+	"github.com/kkonst40/svc-media/internal/observability/metrics"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
@@ -92,8 +94,13 @@ func (s *S3) Put(
 	key string,
 	data []byte,
 	contentType string,
-) error {
-	_, err := s.client.PutObject(
+) (err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveS3Operation("put", err, time.Since(start))
+	}()
+
+	_, err = s.client.PutObject(
 		ctx,
 		bucket,
 		key,
@@ -108,7 +115,12 @@ func (s *S3) Put(
 	return nil
 }
 
-func (s *S3) Delete(ctx context.Context, bucket string, key string) error {
+func (s *S3) Delete(ctx context.Context, bucket string, key string) (err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveS3Operation("delete", err, time.Since(start))
+	}()
+
 	if err := s.client.RemoveObject(ctx, bucket, key, minio.RemoveObjectOptions{}); err != nil {
 		return fmt.Errorf("remove object %q: %w", key, err)
 	}
@@ -116,8 +128,13 @@ func (s *S3) Delete(ctx context.Context, bucket string, key string) error {
 	return nil
 }
 
-func (s *S3) Open(ctx context.Context, bucket string, key string) (io.ReadCloser, error) {
-	object, err := s.client.GetObject(ctx, bucket, key, minio.GetObjectOptions{})
+func (s *S3) Open(ctx context.Context, bucket string, key string) (object io.ReadCloser, err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveS3Operation("open", err, time.Since(start))
+	}()
+
+	object, err = s.client.GetObject(ctx, bucket, key, minio.GetObjectOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("get object %q: %w", key, err)
 	}

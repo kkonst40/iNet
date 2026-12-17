@@ -14,6 +14,7 @@ import (
 
 	errs "github.com/kkonst40/svc-chat/internal/domain/errors"
 	"github.com/kkonst40/svc-chat/internal/domain/model"
+	"github.com/kkonst40/svc-chat/internal/observability/metrics"
 )
 
 type Client struct {
@@ -71,7 +72,12 @@ func (c *Client) Attach(
 	mediaIDs []uuid.UUID,
 	ownerID uuid.UUID,
 	messageID uuid.UUID,
-) ([]model.MediaAsset, error) {
+) (assets []model.MediaAsset, err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveDependencyRequest("media", "attach", err, time.Since(start))
+	}()
+
 	body := attachRequest{
 		MediaIDs:     mediaIDs,
 		OwnerID:      ownerID,
@@ -91,7 +97,12 @@ func (c *Client) Link(
 	ctx context.Context,
 	mediaIDs []uuid.UUID,
 	messageID uuid.UUID,
-) ([]model.MediaAsset, error) {
+) (assets []model.MediaAsset, err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveDependencyRequest("media", "link", err, time.Since(start))
+	}()
+
 	body := linkRequest{
 		MediaIDs:     mediaIDs,
 		ResourceType: "chat_message",
@@ -106,7 +117,12 @@ func (c *Client) Link(
 	return toModelAssets(response.Assets), nil
 }
 
-func (c *Client) Detach(ctx context.Context, messageID uuid.UUID) error {
+func (c *Client) Detach(ctx context.Context, messageID uuid.UUID) (err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveDependencyRequest("media", "detach", err, time.Since(start))
+	}()
+
 	body := detachRequest{
 		ResourceType: "chat_message",
 		ResourceID:   messageID,
@@ -118,10 +134,15 @@ func (c *Client) Detach(ctx context.Context, messageID uuid.UUID) error {
 func (c *Client) GetMany(
 	ctx context.Context,
 	mediaIDs []uuid.UUID,
-) ([]model.MediaAsset, error) {
+) (assets []model.MediaAsset, err error) {
 	if len(mediaIDs) == 0 {
 		return []model.MediaAsset{}, nil
 	}
+
+	start := time.Now()
+	defer func() {
+		metrics.ObserveDependencyRequest("media", "get_many", err, time.Since(start))
+	}()
 
 	const batchSize = 200
 
@@ -154,7 +175,12 @@ func (c *Client) Open(
 	ctx context.Context,
 	mediaID uuid.UUID,
 	variant string,
-) (model.MediaContent, error) {
+) (content model.MediaContent, err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveDependencyRequest("media", "open", err, time.Since(start))
+	}()
+
 	query := url.Values{}
 	if variant != "" {
 		query.Set("variant", variant)

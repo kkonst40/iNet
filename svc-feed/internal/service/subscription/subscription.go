@@ -10,6 +10,7 @@ import (
 	errs "github.com/kkonst40/svc-feed/internal/domain/errors"
 	"github.com/kkonst40/svc-feed/internal/domain/model"
 	"github.com/kkonst40/svc-feed/internal/observability/audit"
+	"github.com/kkonst40/svc-feed/internal/observability/metrics"
 )
 
 type Repository interface {
@@ -62,6 +63,7 @@ func (s *Service) Follow(ctx context.Context, followerID, followeeID uuid.UUID) 
 		return fmt.Errorf("subscribe %v to %v: %w", followerID, followeeID, err)
 	}
 	slog.DebugContext(ctx, "subscription_created", "follower_id", followerID, "followee_id", followeeID)
+	metrics.IncFeedFollow("follow")
 
 	audit.Success(
 		ctx,
@@ -78,6 +80,7 @@ func (s *Service) Unfollow(ctx context.Context, followerID, followeeID uuid.UUID
 		return fmt.Errorf("unsubscribe %v from %v: %w", followerID, followeeID, err)
 	}
 	slog.DebugContext(ctx, "subscription_deleted", "follower_id", followerID, "followee_id", followeeID)
+	metrics.IncFeedFollow("unfollow")
 
 	audit.Success(
 		ctx,

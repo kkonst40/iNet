@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/kkonst40/svc-chat/internal/domain/model"
+	"github.com/kkonst40/svc-chat/internal/observability/metrics"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -64,6 +65,7 @@ func (c *RedisUserInfoCache) GetUserInfos(
 	}
 
 	if _, err := pipe.Exec(ctx); err != nil {
+		metrics.IncUserInfoCacheLookupError()
 		return nil, err
 	}
 
@@ -99,6 +101,9 @@ func (c *RedisUserInfoCache) GetUserInfos(
 		result[userIDs[i]] = info
 	}
 
+	metrics.AddUserInfoCacheHits(len(result))
+	metrics.AddUserInfoCacheMisses(len(userIDs) - len(result))
+
 	return result, nil
 }
 
@@ -130,9 +135,12 @@ func (c *RedisUserInfoCache) UpsertUserInfos(
 	}
 
 	if _, err := pipe.Exec(ctx); err != nil {
+		metrics.IncUserInfoCacheUpdate("error")
 		slog.WarnContext(ctx, "user_info_cache_set_failed", "error", err)
 		return err
 	}
+
+	metrics.IncUserInfoCacheUpdate("ok")
 
 	return nil
 }

@@ -24,6 +24,7 @@ func NewRouter(
 	publicStack := middleware.CreateStack(
 		middleware.Logger,
 		middleware.Recovery,
+		middleware.Metrics,
 		middleware.LimitRate(rateLimiter),
 		middleware.Timeout(timeout),
 		middleware.Auth(tokenValidator),
@@ -32,6 +33,7 @@ func NewRouter(
 	internalStack := middleware.CreateStack(
 		middleware.Logger,
 		middleware.Recovery,
+		middleware.Metrics,
 		middleware.Timeout(timeout),
 		middleware.InternalAuth(cfg.InternalToken),
 	)

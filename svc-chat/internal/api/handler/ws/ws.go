@@ -12,6 +12,7 @@ import (
 	"github.com/kkonst40/svc-chat/internal/api/limit/conntracker"
 	errs "github.com/kkonst40/svc-chat/internal/domain/errors"
 	"github.com/kkonst40/svc-chat/internal/hub"
+	"github.com/kkonst40/svc-chat/internal/observability/metrics"
 	"github.com/kkonst40/svc-chat/internal/service/auth"
 )
 
@@ -56,6 +57,7 @@ func (h *Handler) HandleConnection(w http.ResponseWriter, r *http.Request) {
 	clientIP := handler.GetRealIP(r)
 
 	if !h.connTracker.Acquire(clientIP) {
+		metrics.IncChatWSConnection("limit_rejected")
 		handler.WriteError(ctx, w, fmt.Errorf("%w: from IP %s", errs.ErrTooManyOpenConnections, clientIP))
 		return
 	}
@@ -63,6 +65,7 @@ func (h *Handler) HandleConnection(w http.ResponseWriter, r *http.Request) {
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
+		metrics.IncChatWSConnection("upgrade_failed")
 		slog.WarnContext(
 			ctx,
 			"websocket_upgrade_failed",

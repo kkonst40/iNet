@@ -9,6 +9,7 @@ import (
 
 	errs "github.com/kkonst40/svc-feed/internal/domain/errors"
 	"github.com/kkonst40/svc-feed/internal/observability/audit"
+	"github.com/kkonst40/svc-feed/internal/observability/metrics"
 	"github.com/kkonst40/svc-feed/internal/repository"
 )
 
@@ -34,6 +35,7 @@ func (s *Service) Like(ctx context.Context, postID, userID uuid.UUID) (int, erro
 		return 0, fmt.Errorf("like post %v: %w", postID, err)
 	}
 	slog.DebugContext(ctx, "post_liked", "post_id", postID, "user_id", userID)
+	metrics.IncFeedLike("like")
 
 	audit.Success(
 		ctx,
@@ -54,6 +56,7 @@ func (s *Service) Unlike(ctx context.Context, postID, userID uuid.UUID) (int, er
 		return 0, fmt.Errorf("unlike post %v: %w", postID, err)
 	}
 	slog.DebugContext(ctx, "post_unliked", "post_id", postID, "user_id", userID)
+	metrics.IncFeedLike("unlike")
 
 	audit.Success(
 		ctx,

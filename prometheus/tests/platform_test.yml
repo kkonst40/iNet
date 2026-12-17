@@ -1,0 +1,38 @@
+rule_files:
+  - ../rules/platform.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{job="svc-media",instance="media-app:9090"}'
+        values: '1 1 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: svc-media
+              instance: media-app:9090
+            exp_annotations:
+              summary: "Сервис svc-media недоступен для Prometheus"
+              description: "Prometheus не может собрать метрики с media-app:9090 (job svc-media) дольше 1 минуты. Проверьте контейнер и логи сервиса."
+
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="svc-feed",status="500"}'
+        values: '0+2x15'
+      - series: 'http_requests_total{job="svc-feed",status="200"}'
+        values: '0+18x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HighHTTP5xxRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: svc-feed
+            exp_annotations:
+              summary: "Рост 5xx в svc-feed: 10%"
+              description: "Доля HTTP-ответов 5xx выше 5% при трафике больше 0.2 req/s в течение 5 минут."

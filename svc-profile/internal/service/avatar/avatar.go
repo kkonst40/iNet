@@ -8,9 +8,11 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"time"
 
 	"github.com/disintegration/imaging"
 	errs "github.com/kkonst40/svc-profile/internal/domain/errors"
+	"github.com/kkonst40/svc-profile/internal/observability/metrics"
 	_ "golang.org/x/image/webp"
 )
 
@@ -39,7 +41,12 @@ func New(cfg Config) *Generator {
 // orientation, center-crops it to a square and resizes it to the configured
 // size. JPEG output is used unless the image has transparency, in which case
 // PNG preserves the alpha channel.
-func (g *Generator) Generate(data []byte) (Result, error) {
+func (g *Generator) Generate(data []byte) (result Result, err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveProfileAvatarGeneration(time.Since(start), err)
+	}()
+
 	if len(data) == 0 {
 		return Result{}, fmt.Errorf("%w: empty source", errs.ErrInvalidImage)
 	}

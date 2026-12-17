@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/kkonst40/svc-chat/internal/domain/event"
+	"github.com/kkonst40/svc-chat/internal/observability/metrics"
 )
 
 type Hub struct {
@@ -32,11 +33,16 @@ func (h *Hub) ServeConn(userID uuid.UUID, u *UserConn) {
 	h.registerLocked(userID, u)
 	h.mu.Unlock()
 
+	metrics.IncChatWSConnectionsActive()
+	metrics.IncChatWSConnection("opened")
+
 	defer func() {
 		h.Unregister(userID, u)
 		close(u.send)
 		_ = u.conn.Close()
 		h.conns.Done()
+		metrics.DecChatWSConnectionsActive()
+		metrics.IncChatWSConnection("closed")
 	}()
 
 	go u.writeToConn()
@@ -104,6 +110,7 @@ func (h *Hub) BroadcastToUsers(userIDs []uuid.UUID, e event.Event) {
 			select {
 			case userConn.send <- e:
 			default:
+				metrics.IncChatWSSlowClientDisconnected()
 				userConn.closeDone()
 			}
 		}

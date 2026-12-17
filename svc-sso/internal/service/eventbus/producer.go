@@ -7,6 +7,7 @@ import (
 
 	"github.com/kkonst40/svc-sso/internal/config"
 	"github.com/kkonst40/svc-sso/internal/domain/event"
+	"github.com/kkonst40/svc-sso/internal/observability/metrics"
 	"github.com/segmentio/kafka-go"
 )
 
@@ -30,7 +31,12 @@ func NewProducer(cfg *config.Config) *Producer {
 
 // Publish sends one already validated event to Kafka. Messages with the same
 // key go to the same partition, preserving per-aggregate ordering.
-func (p *Producer) Publish(ctx context.Context, key string, value []byte) error {
+func (p *Producer) Publish(ctx context.Context, key string, value []byte) (err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveKafkaProduce(event.TopicUserEvents, err, time.Since(start))
+	}()
+
 	if key == "" {
 		return fmt.Errorf("publish event: message key is empty")
 	}

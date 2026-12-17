@@ -12,6 +12,7 @@ import (
 	errs "github.com/kkonst40/svc-feed/internal/domain/errors"
 	"github.com/kkonst40/svc-feed/internal/domain/model"
 	"github.com/kkonst40/svc-feed/internal/observability/audit"
+	"github.com/kkonst40/svc-feed/internal/observability/metrics"
 	"github.com/kkonst40/svc-feed/internal/repository"
 )
 
@@ -128,6 +129,7 @@ func (s *Service) Create(
 		return model.Post{}, fmt.Errorf("create post: %w", err)
 	}
 	slog.DebugContext(ctx, "post_created", "post_id", post.ID, "author_id", authorID)
+	metrics.IncFeedPostCreated()
 
 	audit.Success(
 		ctx,

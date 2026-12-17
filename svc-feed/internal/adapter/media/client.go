@@ -14,6 +14,7 @@ import (
 
 	errs "github.com/kkonst40/svc-feed/internal/domain/errors"
 	"github.com/kkonst40/svc-feed/internal/domain/model"
+	"github.com/kkonst40/svc-feed/internal/observability/metrics"
 )
 
 type Client struct {
@@ -66,7 +67,12 @@ func (c *Client) Attach(
 	ownerID uuid.UUID,
 	resourceType string,
 	resourceID uuid.UUID,
-) ([]model.MediaAsset, error) {
+) (assets []model.MediaAsset, err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveDependencyRequest("media", "attach", err, time.Since(start))
+	}()
+
 	body := attachRequest{
 		MediaIDs:     mediaIDs,
 		OwnerID:      ownerID,
@@ -86,7 +92,12 @@ func (c *Client) Detach(
 	ctx context.Context,
 	resourceType string,
 	resourceID uuid.UUID,
-) error {
+) (err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveDependencyRequest("media", "detach", err, time.Since(start))
+	}()
+
 	body := detachRequest{
 		ResourceType: resourceType,
 		ResourceID:   resourceID,
@@ -98,10 +109,15 @@ func (c *Client) Detach(
 func (c *Client) GetMany(
 	ctx context.Context,
 	mediaIDs []uuid.UUID,
-) ([]model.MediaAsset, error) {
+) (assets []model.MediaAsset, err error) {
 	if len(mediaIDs) == 0 {
 		return []model.MediaAsset{}, nil
 	}
+
+	start := time.Now()
+	defer func() {
+		metrics.ObserveDependencyRequest("media", "get_many", err, time.Since(start))
+	}()
 
 	const batchSize = 200
 

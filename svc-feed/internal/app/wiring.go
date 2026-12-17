@@ -18,6 +18,7 @@ import (
 	"github.com/kkonst40/svc-feed/internal/api/limit/ratelimiter"
 	"github.com/kkonst40/svc-feed/internal/config"
 	pb "github.com/kkonst40/svc-feed/internal/gen/profile"
+	"github.com/kkonst40/svc-feed/internal/observability/metrics"
 	commentrepo "github.com/kkonst40/svc-feed/internal/repository/comment"
 	likerepo "github.com/kkonst40/svc-feed/internal/repository/like"
 	postrepo "github.com/kkonst40/svc-feed/internal/repository/post"
@@ -40,6 +41,7 @@ func New(cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	metrics.RegisterDBPool(db)
 	slog.Info("database_connected")
 
 	redisClient, err := SetupRedis(cfg.Redis.Host, cfg.Redis.Port, cfg.Redis.Password, cfg.Redis.DB)
@@ -60,6 +62,7 @@ func New(cfg *config.Config) (*App, error) {
 	conn, err := grpc.NewClient(
 		cfg.ProfileAddress,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(metrics.GRPCUnaryClientInterceptor("profile")),
 	)
 	if err != nil {
 		return nil, err
@@ -110,11 +113,13 @@ func New(cfg *config.Config) (*App, error) {
 		Addr:    ":" + cfg.Port,
 		Handler: router,
 	}
+	metricsServer := metrics.NewServer(":" + cfg.MetricsPort)
 
 	slog.Info("http_server_initialized")
 
 	return &App{
 		server:        server,
+		metricsServer: metricsServer,
 		eventConsumer: eventConsumer,
 		consumerDone:  make(chan struct{}),
 		rateLimiter:   rateLimiter,

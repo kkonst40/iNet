@@ -15,6 +15,7 @@ import (
 	"github.com/kkonst40/svc-sso/internal/api/middleware"
 	"github.com/kkonst40/svc-sso/internal/config"
 	pb "github.com/kkonst40/svc-sso/internal/gen/user"
+	"github.com/kkonst40/svc-sso/internal/observability/metrics"
 	outboxrepo "github.com/kkonst40/svc-sso/internal/repo/outbox"
 	sessionrepo "github.com/kkonst40/svc-sso/internal/repo/session"
 	userrepo "github.com/kkonst40/svc-sso/internal/repo/user"
@@ -30,6 +31,7 @@ import (
 
 type App struct {
 	httpServer       *http.Server
+	metricsServer    *http.Server
 	grpcServer       *grpc.Server
 	grpcPort         string
 	db               *pgxpool.Pool
@@ -46,6 +48,7 @@ func New(cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	metrics.RegisterDBPool(db)
 
 	redisClient, err := SetupRedis(cfg.Redis.Host, cfg.Redis.Port, cfg.Redis.Password, cfg.Redis.DB)
 	if err != nil {
@@ -75,6 +78,8 @@ func New(cfg *config.Config) (*App, error) {
 		userHandler = handler.New(userService, cfg)
 	)
 
+	metrics.RegisterOutboxStats(outboxRepo.PendingStats)
+
 	outboxDispatcher := outboxservice.New(
 		outboxRepo,
 		eventProducer,
@@ -91,12 +96,14 @@ func New(cfg *config.Config) (*App, error) {
 	noAuthStack := middleware.CreateStack(
 		middleware.Logger,
 		middleware.Recovery,
+		middleware.Metrics,
 		middleware.Timeout(3*time.Second),
 	)
 
 	authStack := middleware.CreateStack(
 		middleware.Logger,
 		middleware.Recovery,
+		middleware.Metrics,
 		middleware.Timeout(3*time.Second),
 		middleware.Auth(jwtProvider),
 	)
@@ -115,6 +122,7 @@ func New(cfg *config.Config) (*App, error) {
 		Addr:    ":" + cfg.RestPort,
 		Handler: router,
 	}
+	metricsServer := metrics.NewServer(":" + cfg.MetricsPort)
 
 	grpcServer := grpc.NewServer(
 		grpc.UnaryInterceptor(middleware.GRPCUnaryLogger()),
@@ -124,6 +132,7 @@ func New(cfg *config.Config) (*App, error) {
 
 	return &App{
 		httpServer:       httpServer,
+		metricsServer:    metricsServer,
 		grpcServer:       grpcServer,
 		grpcPort:         cfg.GrpcPort,
 		db:               db,
@@ -142,12 +151,21 @@ func (a *App) Run() error {
 		a.outboxDispatcher.Run(a.outboxCtx)
 	}()
 
-	errChan := make(chan error, 2)
+	errChan := make(chan error, 3)
 
 	go func() {
 		err := a.httpServer.ListenAndServe()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errChan <- fmt.Errorf("HTTP serve error: %w", err)
+			return
+		}
+		errChan <- nil
+	}()
+
+	go func() {
+		err := a.metricsServer.ListenAndServe()
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errChan <- fmt.Errorf("metrics HTTP serve error: %w", err)
 			return
 		}
 		errChan <- nil
@@ -186,6 +204,18 @@ func (a *App) Shutdown(ctx context.Context) {
 			slog.Error("http_server_shutdown_failed", "error", err)
 			if closeErr := a.httpServer.Close(); closeErr != nil {
 				slog.Error("http_server_force_close_failed", "error", closeErr)
+			}
+		}
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+
+		if err := a.metricsServer.Shutdown(ctx); err != nil {
+			slog.Error("metrics_server_shutdown_failed", "error", err)
+			if closeErr := a.metricsServer.Close(); closeErr != nil {
+				slog.Error("metrics_server_force_close_failed", "error", closeErr)
 			}
 		}
 	}()
@@ -263,6 +293,7 @@ func SetupRedis(host, port, password string, db int) (*redis.Client, error) {
 		Password: password,
 		DB:       db,
 	})
+	client.AddHook(metrics.NewRedisHook())
 
 	if err := client.Ping(context.Background()).Err(); err != nil {
 		return nil, fmt.Errorf("failed to connect to redis %s:%s: %w", host, port, err)

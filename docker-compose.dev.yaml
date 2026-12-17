@@ -1,5 +1,7 @@
 # Самостоятельный dev-compose: порты сервисов опубликованы только на 127.0.0.1
-# (nginx по-прежнему доступен на порту 80). Запуск: make up-dev
+# (nginx по-прежнему доступен на порту 80). Запуск: make up-dev.
+# Prometheus UI: 127.0.0.1:9090, Alertmanager UI: 127.0.0.1:9093,
+# Grafana: 127.0.0.1:3000, метрики сервисов: 127.0.0.1:9101-9105 (/metrics).
 services:
   nginx:
     container_name: nginx
@@ -76,6 +78,57 @@ services:
     depends_on:
       - kafka
 
+  prometheus:
+    container_name: prometheus
+    image: prom/prometheus:v3.5.0
+    restart: always
+    ports:
+      - "127.0.0.1:9090:9090"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+
+  alertmanager:
+    container_name: alertmanager
+    image: prom/alertmanager:v0.35.1
+    restart: always
+    ports:
+      - "127.0.0.1:9093:9093"
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
+    environment:
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-000000000:replace_me}"
+      TELEGRAM_CHAT_ID: "${TELEGRAM_CHAT_ID:-0}"
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./alertmanager/templates:/etc/alertmanager/templates:ro
+      - ./alertmanager/entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro
+      - alertmanager_data:/alertmanager
+
+  grafana:
+    container_name: grafana
+    image: grafana/grafana:13.3.3
+    restart: always
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change_me_grafana_admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/inet-overview.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
   sso-db:
     container_name: sso-db
     image: postgres:17
@@ -141,8 +194,9 @@ services:
       - ./svc-sso/.env
       - .env
     ports:
-      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8081:8080"
       - "127.0.0.1:50051:50051"
+      - "127.0.0.1:9101:9090"
 
   chat-db:
     container_name: chat-db
@@ -215,6 +269,7 @@ services:
       - .env
     ports:
       - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9102:9090"
 
   feed-db:
     container_name: feed-db
@@ -286,7 +341,8 @@ services:
       - ./svc-feed/.env
       - .env
     ports:
-      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:8082:8080"
+      - "127.0.0.1:9103:9090"
 
   profile-app:
     container_name: profile-app
@@ -308,8 +364,9 @@ services:
       - ./svc-profile/.env
       - .env
     ports:
-      - "127.0.0.1:8083:8083"
-      - "127.0.0.1:50052:50052"
+      - "127.0.0.1:8083:8080"
+      - "127.0.0.1:50052:50051"
+      - "127.0.0.1:9104:9090"
 
   profile-db:
     container_name: profile-db
@@ -410,7 +467,8 @@ services:
       - ./svc-media/.env
       - .env
     ports:
-      - "127.0.0.1:8084:8084"
+      - "127.0.0.1:8084:8080"
+      - "127.0.0.1:9105:9090"
 
 volumes:
   sso_pgdata:
@@ -419,3 +477,6 @@ volumes:
   profile_pgdata:
   media_pgdata:
   minio_data:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:

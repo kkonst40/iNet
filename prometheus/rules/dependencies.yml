@@ -1,0 +1,126 @@
+groups:
+  - name: postgres
+    rules:
+      - alert: PGXPoolSaturated
+        expr: |
+          (
+            sum by (job) (pgxpool_acquired_conns{job=~"svc-.*"})
+            /
+            clamp_min(max by (job) (pgxpool_max_conns{job=~"svc-.*"}), 1)
+            > 0.85
+          )
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Пул PostgreSQL в {{ $labels.job }} заполнен на {{ $value | humanizePercentage }}"
+          description: "Используется больше 85% соединений пула pgx в течение 10 минут."
+
+      - alert: PGXEmptyAcquireRate
+        expr: |
+          sum by (job) (rate(pgxpool_empty_acquire_total{job=~"svc-.*"}[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Запросы к PostgreSQL в {{ $labels.job }} ждут свободное соединение"
+          description: "Частота пустых acquire выше 0.05/с в течение 10 минут: пул соединений не справляется с нагрузкой."
+
+  - name: redis
+    rules:
+      - alert: RedisErrorRatio
+        expr: |
+          (
+            sum by (job) (rate(redis_errors_total{job=~"svc-(sso|chat|feed)"}[5m]))
+            /
+            clamp_min(sum by (job) (rate(redis_commands_total{job=~"svc-(sso|chat|feed)"}[5m])), 1e-9)
+            > 0.01
+          )
+          and on (job)
+          (
+            sum by (job) (rate(redis_commands_total{job=~"svc-(sso|chat|feed)"}[5m])) > 0.2
+          )
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки Redis в {{ $labels.job }}: {{ $value | humanizePercentage }}"
+          description: "Доля ошибочных команд Redis (кроме redis.Nil) выше 1% при трафике больше 0.2 команд/с в течение 5 минут."
+
+  - name: kafka
+    rules:
+      - alert: KafkaProduceErrors
+        expr: |
+          sum by (job, topic) (increase(kafka_messages_produced_total{job=~"svc-.*",result="error"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки публикации в Kafka: {{ $labels.job }} → {{ $labels.topic }}"
+          description: "За последние 5 минут были неудачные попытки публикации сообщений в Kafka."
+
+      - alert: KafkaConsumeErrors
+        expr: |
+          sum by (job, topic) (increase(kafka_messages_consumed_total{job=~"svc-.*",result="error"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки обработки сообщений Kafka: {{ $labels.job }} ({{ $labels.topic }})"
+          description: "За последние 5 минут были ошибки обработки сообщений Kafka; сообщения не коммитятся и будут обработаны повторно."
+
+      - alert: KafkaPoisonMessages
+        expr: |
+          sum by (job, topic) (increase(kafka_messages_consumed_total{job=~"svc-.*",result="poison"}[15m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Некорректные сообщения в Kafka: {{ $labels.job }} ({{ $labels.topic }})"
+          description: "За последние 15 минут consumer пропустил poison-сообщения (невалидный формат или неизвестный тип события)."
+
+      - alert: KafkaFetchCommitErrors
+        expr: |
+          sum by (job, topic) (increase(kafka_fetch_errors_total{job=~"svc-.*"}[5m])) > 0
+          or
+          sum by (job, topic) (increase(kafka_commit_errors_total{job=~"svc-.*"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки получения или коммита Kafka в {{ $labels.job }} ({{ $labels.topic }})"
+          description: "За последние 5 минут consumer не смог получить сообщения или закоммитить offset."
+
+  - name: outbox
+    rules:
+      - alert: OutboxLagHigh
+        expr: |
+          max by (job) (outbox_oldest_pending_age_seconds{job=~"svc-(sso|profile)"}) > 60
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Очередь outbox в {{ $labels.job }} отстаёт"
+          description: "Самый старый неопубликованный outbox-событие старше 60 секунд в течение 5 минут."
+
+      - alert: OutboxLagCritical
+        expr: |
+          max by (job) (outbox_oldest_pending_age_seconds{job=~"svc-(sso|profile)"}) > 300
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Критическое отставание outbox в {{ $labels.job }}"
+          description: "Самый старый неопубликованный outbox-событие старше 5 минут. Публикация событий в Kafka остановлена или сильно замедлена."
+
+      - alert: OutboxPublishFailures
+        expr: |
+          sum by (job) (increase(outbox_publish_failed_total{job=~"svc-(sso|profile)"}[5m])) > 0
+          or
+          sum by (job) (increase(outbox_fetch_errors_total{job=~"svc-(sso|profile)"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки публикации или выборки outbox в {{ $labels.job }}"
+          description: "За последние 5 минут были неудачные публикации событий или ошибки выборки outbox."

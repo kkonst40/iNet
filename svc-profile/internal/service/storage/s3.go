@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/kkonst40/svc-profile/internal/config"
+	"github.com/kkonst40/svc-profile/internal/observability/metrics"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
@@ -70,8 +72,13 @@ func (s *S3) EnsureBucket(ctx context.Context) error {
 	return nil
 }
 
-func (s *S3) Put(ctx context.Context, key string, data []byte, contentType string) error {
-	_, err := s.client.PutObject(
+func (s *S3) Put(ctx context.Context, key string, data []byte, contentType string) (err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveS3Operation("put", err, time.Since(start))
+	}()
+
+	_, err = s.client.PutObject(
 		ctx,
 		s.bucket,
 		key,
@@ -86,7 +93,12 @@ func (s *S3) Put(ctx context.Context, key string, data []byte, contentType strin
 	return nil
 }
 
-func (s *S3) Delete(ctx context.Context, key string) error {
+func (s *S3) Delete(ctx context.Context, key string) (err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveS3Operation("delete", err, time.Since(start))
+	}()
+
 	if err := s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{}); err != nil {
 		return fmt.Errorf("remove object %q: %w", key, err)
 	}
@@ -120,8 +132,13 @@ func (s *S3) PublicURL(key string) string {
 }
 
 // Read is a small helper used by tests and future streaming endpoints.
-func (s *S3) Read(ctx context.Context, key string) (io.ReadCloser, error) {
-	object, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+func (s *S3) Read(ctx context.Context, key string) (object io.ReadCloser, err error) {
+	start := time.Now()
+	defer func() {
+		metrics.ObserveS3Operation("open", err, time.Since(start))
+	}()
+
+	object, err = s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("get object %q: %w", key, err)
 	}

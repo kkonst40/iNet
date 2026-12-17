@@ -52,6 +52,7 @@ func NewRouter(
 	httpStack := middleware.CreateStack(
 		middleware.Logger,
 		middleware.Recovery,
+		middleware.Metrics,
 		middleware.LimitRate(rateLimiter),
 		middleware.Timeout(time.Duration(cfg.RequestTimeoutSeconds)*time.Second),
 		middleware.Auth(tokenValidator),
@@ -60,6 +61,7 @@ func NewRouter(
 	wsStack := middleware.CreateStack(
 		middleware.Logger,
 		middleware.Recovery,
+		middleware.Metrics,
 		middleware.LimitRate(rateLimiter),
 		middleware.TicketAuth(ticketStore),
 	)

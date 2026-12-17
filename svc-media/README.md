@@ -168,7 +168,7 @@ GET  /internal/media/assets/{mediaId}/content?variant=full|thumb
 
 | Переменная | Назначение |
 | --- | --- |
-| `PORT` | HTTP-порт (`8084`) |
+| `PORT` | HTTP-порт внутри Docker-сети (`8080`) |
 | `MEDIA_INTERNAL_TOKEN` | токен внутреннего API |
 | `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | общий контракт JWT |
 | `DB_*`, `POSTGRES_*` | PostgreSQL |
@@ -218,7 +218,7 @@ go test -tags=integration ./internal/integration
 
 Сервис описан в корневом `docker-compose.yaml`:
 
-- `media-app` — HTTP-приложение, порт `8084` внутри Docker-сети;
+- `media-app` — HTTP-приложение, порт `8080` внутри Docker-сети;
 - `media-db` — PostgreSQL, порт `5432` внутри Docker-сети;
 - `media-db-migrate` — одноразовые миграции;
 - `minio` — общее объектное хранилище, порты `9000` (API) и `9001`
@@ -234,5 +234,5 @@ MinIO — `9002` (API) и `9003` (консоль).
 
 nginx проксирует:
 
-- `/api/media/` → `media-app:8084`;
+- `/api/media/` → `media-app:8080`;
 - `/media/posts/` → `minio:9000/media-public/`.

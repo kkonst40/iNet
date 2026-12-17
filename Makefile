@@ -2,6 +2,8 @@ PROJECT_NAME ?= $(notdir $(CURDIR))
 COMPOSE ?= docker compose --project-name $(PROJECT_NAME)
 COMPOSE_DEV ?= $(COMPOSE) -f docker-compose.dev.yaml
 GOPROXY ?= https://proxy.golang.org,direct
+PROMETHEUS_IMAGE ?= prom/prometheus:v3.5.0
+ALERTMANAGER_IMAGE ?= prom/alertmanager:v0.35.1
 
 up:
 	$(COMPOSE) up -d --build
@@ -29,8 +31,14 @@ reload-nginx:
 down:
 	$(COMPOSE) down
 
+down-dev:
+	$(COMPOSE_DEV) down
+
 down-v:
 	$(COMPOSE) down -v
+
+down-dev-v:
+	$(COMPOSE_DEV) down -v
 
 migrate-sso:
 	$(COMPOSE) --profile migrate build sso-db-migrate
@@ -70,3 +78,8 @@ lint:
 	cd svc-feed && golangci-lint run
 	cd svc-profile && golangci-lint run
 	cd svc-media && golangci-lint run
+
+check-alerts:
+	docker run --rm -v "$(CURDIR)/prometheus:/etc/prometheus:ro" --entrypoint promtool $(PROMETHEUS_IMAGE) check config /etc/prometheus/prometheus.yml
+	docker run --rm -v "$(CURDIR)/prometheus:/etc/prometheus:ro" --workdir /etc/prometheus/tests --entrypoint promtool $(PROMETHEUS_IMAGE) test rules platform_test.yml dependencies_test.yml services_test.yml
+	docker run --rm -v "$(CURDIR)/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro" -v "$(CURDIR)/alertmanager/templates:/etc/alertmanager/templates:ro" --entrypoint amtool $(ALERTMANAGER_IMAGE) check-config /etc/alertmanager/alertmanager.yml

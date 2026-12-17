@@ -12,6 +12,7 @@ import (
 	"github.com/kkonst40/svc-sso/internal/domain/event"
 	"github.com/kkonst40/svc-sso/internal/domain/model"
 	"github.com/kkonst40/svc-sso/internal/observability/audit"
+	"github.com/kkonst40/svc-sso/internal/observability/metrics"
 )
 
 type Service struct {
@@ -106,7 +107,11 @@ func (s *Service) Exist(ctx context.Context, IDs []uuid.UUID) ([]uuid.UUID, erro
 	return ids, nil
 }
 
-func (s *Service) Login(ctx context.Context, login, password string, deviceID uuid.UUID) (*model.AuthTokens, error) {
+func (s *Service) Login(ctx context.Context, login, password string, deviceID uuid.UUID) (tokens *model.AuthTokens, err error) {
+	defer func() {
+		metrics.ObserveAuthAttempt("login", authResult(err))
+	}()
+
 	user, err := s.userRepo.GetByLogin(ctx, login)
 	if err != nil {
 		if errors.Is(err, errs.ErrUserNotFound) {
@@ -151,7 +156,11 @@ func (s *Service) Login(ctx context.Context, login, password string, deviceID uu
 
 // Refresh exchanges a valid refresh token for a new access token. The
 // refresh token is rotated on every call; the new one replaces the old.
-func (s *Service) Refresh(ctx context.Context, refreshToken string) (*model.AuthTokens, error) {
+func (s *Service) Refresh(ctx context.Context, refreshToken string) (tokens *model.AuthTokens, err error) {
+	defer func() {
+		metrics.ObserveAuthAttempt("refresh", authResult(err))
+	}()
+
 	session, newRefreshToken, err := s.sessionRepo.Rotate(ctx, refreshToken)
 	if err != nil {
 		return nil, fmt.Errorf("rotate session: %w", err)
@@ -183,7 +192,11 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*model.Auth
 	}, nil
 }
 
-func (s *Service) Create(ctx context.Context, login, password string) error {
+func (s *Service) Create(ctx context.Context, login, password string) (err error) {
+	defer func() {
+		metrics.ObserveAuthAttempt("register", authResult(err))
+	}()
+
 	if !s.credValidator.ValidateLogin(login) {
 		return errs.ErrInvalidLogin
 	}
@@ -317,4 +330,23 @@ func (s *Service) Logout(ctx context.Context, ID, deviceID uuid.UUID) error {
 	)
 
 	return nil
+}
+
+func authResult(err error) string {
+	switch {
+	case err == nil:
+		return "ok"
+	case errors.Is(err, errs.ErrInvalidCredentials):
+		return "invalid_credentials"
+	case errors.Is(err, errs.ErrInvalidLogin), errors.Is(err, errs.ErrInvalidPwd):
+		return "invalid_request"
+	case errors.Is(err, errs.ErrInvalidRefreshToken):
+		return "invalid_token"
+	case errors.Is(err, errs.ErrTokenReuse):
+		return "token_reuse"
+	case errors.Is(err, errs.ErrLoginExists):
+		return "login_exists"
+	default:
+		return "error"
+	}
 }

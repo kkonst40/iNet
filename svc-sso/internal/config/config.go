@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
+
+const DefaultMetricsPort = "9090"
 
 type DBConfig struct {
 	Host     string
@@ -67,17 +70,18 @@ type CredConfig struct {
 }
 
 type Config struct {
-	Env      string
-	LogLevel string
-	RestPort string
-	GrpcPort string
-	DB       DBConfig
-	JWT      JWTConfig
-	Refresh  RefreshConfig
-	Redis    RedisConfig
-	Kafka    KafkaConfig
-	Outbox   OutboxConfig
-	Cred     CredConfig
+	Env         string
+	LogLevel    string
+	RestPort    string
+	GrpcPort    string
+	MetricsPort string
+	DB          DBConfig
+	JWT         JWTConfig
+	Refresh     RefreshConfig
+	Redis       RedisConfig
+	Kafka       KafkaConfig
+	Outbox      OutboxConfig
+	Cred        CredConfig
 }
 
 func Load() (*Config, error) {
@@ -149,11 +153,20 @@ func Load() (*Config, error) {
 		return val
 	}
 
+	getEnvStringOrDefault := func(key, defaultValue string) string {
+		val, ok := os.LookupEnv(key)
+		if !ok || strings.TrimSpace(val) == "" {
+			return defaultValue
+		}
+		return strings.TrimSpace(val)
+	}
+
 	cfg := &Config{
-		Env:      getEnvString("ENV"),
-		LogLevel: os.Getenv("LOG_LEVEL"),
-		RestPort: getEnvString("REST_PORT"),
-		GrpcPort: getEnvString("GRPC_PORT"),
+		Env:         getEnvString("ENV"),
+		LogLevel:    os.Getenv("LOG_LEVEL"),
+		RestPort:    getEnvString("REST_PORT"),
+		GrpcPort:    getEnvString("GRPC_PORT"),
+		MetricsPort: getEnvStringOrDefault("METRICS_PORT", DefaultMetricsPort),
 		DB: DBConfig{
 			Host:     getEnvString("DB_HOST"),
 			Port:     getEnvString("DB_PORT"),

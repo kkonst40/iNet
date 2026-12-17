@@ -17,6 +17,7 @@ import (
 
 type App struct {
 	server           *http.Server
+	metricsServer    *http.Server
 	grpcServer       *grpc.Server
 	grpcPort         string
 	eventConsumer    *eventbus.Consumer
@@ -43,12 +44,21 @@ func (a *App) Run(ctx context.Context) error {
 		a.outboxDispatcher.Run(a.outboxCtx)
 	}()
 
-	errCh := make(chan error, 2)
+	errCh := make(chan error, 3)
 
 	go func() {
 		err := a.server.ListenAndServe()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- fmt.Errorf("HTTP serve error: %w", err)
+			return
+		}
+		errCh <- nil
+	}()
+
+	go func() {
+		err := a.metricsServer.ListenAndServe()
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- fmt.Errorf("metrics HTTP serve error: %w", err)
 			return
 		}
 		errCh <- nil
@@ -80,6 +90,9 @@ func (a *App) Run(ctx context.Context) error {
 func (a *App) Shutdown(ctx context.Context) {
 	if err := a.server.Shutdown(ctx); err != nil {
 		slog.Error("server_shutdown_failed", "error", err)
+	}
+	if err := a.metricsServer.Shutdown(ctx); err != nil {
+		slog.Error("metrics_server_shutdown_failed", "error", err)
 	}
 
 	stopped := make(chan struct{})

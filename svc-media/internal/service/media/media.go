@@ -14,6 +14,7 @@ import (
 	errs "github.com/kkonst40/svc-media/internal/domain/errors"
 	"github.com/kkonst40/svc-media/internal/domain/model"
 	"github.com/kkonst40/svc-media/internal/observability/audit"
+	"github.com/kkonst40/svc-media/internal/observability/metrics"
 	"github.com/kkonst40/svc-media/internal/repository"
 	"github.com/kkonst40/svc-media/internal/service/imaging"
 )
@@ -101,7 +102,24 @@ func (s *Service) Upload(
 	data []byte,
 	contentType string,
 	fileName string,
-) (model.Asset, error) {
+) (result model.Asset, err error) {
+	purposeLabel := "unknown"
+	if purpose.Valid() {
+		purposeLabel = string(purpose)
+	}
+
+	defer func() {
+		kind := string(result.Kind)
+		if kind == "" {
+			kind = "unknown"
+		}
+
+		metrics.IncMediaUpload(purposeLabel, kind, uploadResult(err))
+		if err == nil {
+			metrics.ObserveMediaUploadBytes(purposeLabel, kind, int64(len(data)))
+		}
+	}()
+
 	if !purpose.Valid() {
 		return model.Asset{}, fmt.Errorf("%w: unknown purpose", errs.ErrInvalidRequest)
 	}
@@ -118,19 +136,21 @@ func (s *Service) Upload(
 
 	fileName = sanitizeFileName(fileName)
 
+	waitStart := time.Now()
 	select {
 	case s.jobs <- struct{}{}:
+		metrics.ObserveMediaQueueWait(purposeLabel, time.Since(waitStart))
+		metrics.IncMediaProcessingInFlight()
 		defer func() {
+			metrics.DecMediaProcessingInFlight()
 			<-s.jobs
 		}()
 	case <-ctx.Done():
+		metrics.ObserveMediaQueueWait(purposeLabel, time.Since(waitStart))
 		return model.Asset{}, ctx.Err()
 	}
 
-	var (
-		asset model.Asset
-		err   error
-	)
+	var asset model.Asset
 	if purpose == model.PurposePost || s.processor.Supports(data) {
 		asset, err = s.uploadImage(ctx, ownerID, purpose, data, fileName)
 	} else {
@@ -160,8 +180,11 @@ func (s *Service) uploadImage(
 	data []byte,
 	fileName string,
 ) (model.Asset, error) {
+	processStart := time.Now()
 	result, err := s.processor.Process(data, purpose)
+	metrics.ObserveMediaImageProcessingDuration(string(purpose), time.Since(processStart))
 	if err != nil {
+		metrics.IncMediaImageProcessingError(string(purpose), imageProcessingErrorReason(err))
 		return model.Asset{}, err
 	}
 
@@ -506,8 +529,16 @@ func (s *Service) ThumbURL(asset model.Asset) string {
 
 // Cleanup removes expired pending uploads and completes failed deletions.
 func (s *Service) Cleanup(ctx context.Context) {
+	start := time.Now()
+	runResult := "ok"
+	deleted := 0
+	defer func() {
+		metrics.ObserveMediaCleanup(time.Since(start), runResult, deleted)
+	}()
+
 	assets, err := s.repo.CleanupCandidates(ctx, time.Now(), cleanupBatch)
 	if err != nil {
+		runResult = "error"
 		slog.WarnContext(ctx, "media_cleanup_query_failed", "error", err)
 		return
 	}
@@ -538,7 +569,9 @@ func (s *Service) Cleanup(ctx context.Context) {
 				"media_id", asset.ID,
 				"error", err,
 			)
+			continue
 		}
+		deleted++
 	}
 }
 
@@ -661,6 +694,50 @@ func uniqueIDs(ids []uuid.UUID) []uuid.UUID {
 	}
 
 	return result
+}
+
+func uploadResult(err error) string {
+	switch {
+	case err == nil:
+		return "ok"
+	case errors.Is(err, errs.ErrTooLarge):
+		return "too_large"
+	case errors.Is(err, errs.ErrUnsupportedType):
+		return "unsupported_type"
+	case errors.Is(err, errs.ErrInvalidImage):
+		return "invalid_image"
+	case errors.Is(err, errs.ErrImageTooLarge):
+		return "image_too_large"
+	case errors.Is(err, errs.ErrInvalidRequest):
+		return "invalid_request"
+	case errors.Is(err, errs.ErrStorage):
+		return "storage"
+	case errors.Is(err, errs.ErrForbidden):
+		return "forbidden"
+	case errors.Is(err, errs.ErrConflict):
+		return "conflict"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	default:
+		return "error"
+	}
+}
+
+func imageProcessingErrorReason(err error) string {
+	switch {
+	case errors.Is(err, errs.ErrInvalidImage):
+		return "invalid_image"
+	case errors.Is(err, errs.ErrImageTooLarge):
+		return "image_too_large"
+	case errors.Is(err, errs.ErrUnsupportedType):
+		return "unsupported_type"
+	case errors.Is(err, errs.ErrInvalidRequest):
+		return "invalid_request"
+	default:
+		return "error"
+	}
 }
 
 func mapRepositoryError(err error, format string, args ...any) error {

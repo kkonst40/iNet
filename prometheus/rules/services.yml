@@ -1,0 +1,99 @@
+groups:
+  - name: chat
+    rules:
+      - alert: ChatWSEventPublishErrors
+        expr: |
+          sum by (job) (increase(chat_ws_events_published_total{job="svc-chat",result="error"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки публикации WebSocket-событий в Redis (svc-chat)"
+          description: "За последние 5 минут были ошибки публикации событий WebSocket в Redis Pub/Sub. Клиенты могли не получить обновления."
+
+      - alert: ChatWSSlowClients
+        expr: |
+          sum by (job) (increase(chat_ws_slow_clients_disconnected_total{job="svc-chat"}[10m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Отключаются медленные WebSocket-клиенты (svc-chat)"
+          description: "За последние 10 минут клиенты отключались из-за переполненного буфера отправки WebSocket."
+
+  - name: media
+    rules:
+      - alert: MediaUploadErrorRatio
+        expr: |
+          (
+            sum by (job) (rate(media_uploads_total{job="svc-media",result!="ok"}[10m]))
+            /
+            clamp_min(sum by (job) (rate(media_uploads_total{job="svc-media"}[10m])), 1e-9)
+            > 0.1
+          )
+          and on (job)
+          (
+            sum by (job) (rate(media_uploads_total{job="svc-media"}[10m])) > 0.01
+          )
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Высокая доля ошибок загрузки медиа: {{ $value | humanizePercentage }}"
+          description: "Доля неуспешных загрузок в svc-media выше 10% при трафике больше 0.01 загрузок/с в течение 10 минут."
+
+      - alert: MediaQueueWaitHigh
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, job) (
+              rate(media_processing_queue_wait_seconds_bucket{job="svc-media"}[10m])
+            )
+          ) > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Очередь обработки медиа перегружена (p95 ожидания больше 5 c)"
+          description: "95-й процентиль ожидания слота обработки media выше 5 секунд в течение 10 минут. Проверьте MEDIA_MAX_CONCURRENT_JOBS и нагрузку."
+
+      - alert: MediaImageProcessingErrors
+        expr: |
+          sum by (job, purpose, reason) (increase(media_image_processing_errors_total{job="svc-media"}[10m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибки обработки изображений: {{ $labels.purpose }} ({{ $labels.reason }})"
+          description: "За последние 10 минут были ошибки валидации или обработки изображений в svc-media."
+
+      - alert: MediaCleanupFailed
+        expr: |
+          sum by (job, result) (increase(media_cleanup_runs_total{job="svc-media",result="error"}[1h])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ошибка очистки медиа (svc-media)"
+          description: "За последний час был хотя бы один неуспешный прогон очистки медиа."
+
+  - name: auth
+    rules:
+      - alert: SSOAuthFailureRatio
+        expr: |
+          (
+            sum by (job) (rate(sso_auth_attempts_total{job="svc-sso",action="login",result!="ok"}[10m]))
+            /
+            clamp_min(sum by (job) (rate(sso_auth_attempts_total{job="svc-sso",action="login"}[10m])), 1e-9)
+            > 0.5
+          )
+          and on (job)
+          (
+            sum by (job) (rate(sso_auth_attempts_total{job="svc-sso",action="login"}[10m])) > 0.05
+          )
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Высокая доля неуспешных входов в svc-sso: {{ $value | humanizePercentage }}"
+          description: "Доля неуспешных попыток входа выше 50% при трафике больше 0.05 попыток/с в течение 10 минут. Возможен подбор паролей или проблема с клиентами."

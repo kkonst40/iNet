@@ -14,6 +14,9 @@ const DefaultMaxRequestBodyBytes int64 = 1 << 20
 // events between svc-chat instances.
 const DefaultWSEventChannel = "chat:ws:events"
 
+// DefaultMetricsPort is the port serving Prometheus metrics.
+const DefaultMetricsPort = "9090"
+
 type DBConfig struct {
 	Host     string
 	Port     string
@@ -51,6 +54,7 @@ type Config struct {
 	Env                   string
 	LogLevel              string
 	Port                  string
+	MetricsPort           string
 	ProfileAddress        string
 	MediaURL              string
 	MediaInternalToken    string
@@ -148,6 +152,7 @@ func Load() (*Config, error) {
 		Env:                   getEnvString("ENV"),
 		LogLevel:              os.Getenv("LOG_LEVEL"),
 		Port:                  getEnvString("PORT"),
+		MetricsPort:           getOptionalEnvString("METRICS_PORT", DefaultMetricsPort),
 		ProfileAddress:        getEnvString("PROFILE_GRPC_URL"),
 		MediaURL:              getEnvString("MEDIA_URL"),
 		MediaInternalToken:    getEnvString("MEDIA_INTERNAL_TOKEN"),

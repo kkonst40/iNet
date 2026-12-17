@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/kkonst40/svc-chat/internal/domain/event"
+	"github.com/kkonst40/svc-chat/internal/observability/metrics"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -131,8 +132,10 @@ func (b *Bus) BroadcastToUsers(userIDs []uuid.UUID, e event.Event) {
 		return
 	}
 
+	start := time.Now()
 	data, err := encodeEnvelope(userIDs, e)
 	if err != nil {
+		metrics.ObserveChatWSEventPublish(string(e.Type), err, time.Since(start))
 		slog.Error(
 			"ws_event_encode_failed",
 			"channel", b.channel,
@@ -146,6 +149,7 @@ func (b *Bus) BroadcastToUsers(userIDs []uuid.UUID, e event.Event) {
 	defer cancel()
 
 	if err := b.rdb.Publish(ctx, b.channel, data).Err(); err != nil {
+		metrics.ObserveChatWSEventPublish(string(e.Type), err, time.Since(start))
 		slog.Error(
 			"ws_event_publish_failed",
 			"channel", b.channel,
@@ -154,7 +158,10 @@ func (b *Bus) BroadcastToUsers(userIDs []uuid.UUID, e event.Event) {
 			"recipients_count", len(userIDs),
 			"error", err,
 		)
+		return
 	}
+
+	metrics.ObserveChatWSEventPublish(string(e.Type), nil, time.Since(start))
 }
 
 func (b *Bus) consume(ctx context.Context, pubsub *redis.PubSub) {
@@ -179,6 +186,7 @@ func (b *Bus) consume(ctx context.Context, pubsub *redis.PubSub) {
 func (b *Bus) deliver(payload string) {
 	recipients, e, err := decodeEnvelope([]byte(payload))
 	if err != nil {
+		metrics.IncChatWSEventReceived("error")
 		slog.Warn(
 			"ws_event_decode_failed",
 			"channel", b.channel,
@@ -187,6 +195,7 @@ func (b *Bus) deliver(payload string) {
 		return
 	}
 
+	metrics.IncChatWSEventReceived("ok")
 	b.local.BroadcastToUsers(recipients, e)
 }
 

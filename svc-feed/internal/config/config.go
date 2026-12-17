@@ -10,6 +10,9 @@ import (
 // DefaultMaxRequestBodyBytes is the default maximum size of a JSON request body.
 const DefaultMaxRequestBodyBytes int64 = 1 << 20
 
+// DefaultMetricsPort is the port serving Prometheus metrics.
+const DefaultMetricsPort = "9090"
+
 type DBConfig struct {
 	Host     string
 	Port     string
@@ -47,6 +50,7 @@ type Config struct {
 	Env                   string
 	LogLevel              string
 	Port                  string
+	MetricsPort           string
 	ProfileAddress        string
 	MediaURL              string
 	MediaInternalToken    string
@@ -144,10 +148,20 @@ func Load() (*Config, error) {
 		return valInt
 	}
 
+	getOptionalEnvString := func(key, defaultValue string) string {
+		val, ok := os.LookupEnv(key)
+		if !ok || strings.TrimSpace(val) == "" {
+			return defaultValue
+		}
+
+		return strings.TrimSpace(val)
+	}
+
 	cfg := &Config{
 		Env:                   getEnvString("ENV"),
 		LogLevel:              os.Getenv("LOG_LEVEL"),
 		Port:                  getEnvString("PORT"),
+		MetricsPort:           getOptionalEnvString("METRICS_PORT", DefaultMetricsPort),
 		ProfileAddress:        getEnvString("PROFILE_GRPC_URL"),
 		MediaURL:              getEnvString("MEDIA_URL"),
 		MediaInternalToken:    getEnvString("MEDIA_INTERNAL_TOKEN"),

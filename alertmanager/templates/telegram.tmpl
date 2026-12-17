@@ -1,0 +1,9 @@
+{{ define "telegram.inet.message" -}}
+{{- if eq .Status "firing" -}}🔥 <b>FIRING</b>{{- else -}}✅ <b>RESOLVED</b>{{- end }} — {{ len .Alerts }} alert(s)
+{{ range .Alerts -}}
+<b>{{ .Labels.alertname }}</b>{{ if .Labels.severity }} [{{ .Labels.severity }}]{{ end }}{{ if .Labels.job }} · {{ .Labels.job }}{{ end }}
+{{ if .Annotations.summary }}{{ .Annotations.summary }}
+{{ end }}{{ if .Annotations.description }}{{ .Annotations.description }}
+{{ end }}<i>{{ .StartsAt.Format "02.01.2006 15:04:05 MST" }}</i>
+{{ end -}}
+{{ end -}}

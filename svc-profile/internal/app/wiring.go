@@ -16,6 +16,7 @@ import (
 	"github.com/kkonst40/svc-profile/internal/config"
 	profilepb "github.com/kkonst40/svc-profile/internal/gen/profile"
 	pb "github.com/kkonst40/svc-profile/internal/gen/user"
+	"github.com/kkonst40/svc-profile/internal/observability/metrics"
 	"github.com/kkonst40/svc-profile/internal/repo"
 	outboxrepo "github.com/kkonst40/svc-profile/internal/repo/outbox"
 	"github.com/kkonst40/svc-profile/internal/service/auth"
@@ -33,6 +34,7 @@ func New(cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	metrics.RegisterDBPool(db)
 	slog.Info("database_connected")
 
 	photos, err := storage.NewS3(cfg)
@@ -53,6 +55,7 @@ func New(cfg *config.Config) (*App, error) {
 	conn, err := grpc.NewClient(
 		cfg.SSOAddress,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(metrics.GRPCUnaryClientInterceptor("sso")),
 	)
 	if err != nil {
 		db.Close()
@@ -83,12 +86,15 @@ func New(cfg *config.Config) (*App, error) {
 		validator      = handler.NewValidatorWithMaxBodyBytes(cfg.MaxRequestBodyBytes)
 		profileHandler = profilehandler.New(profileService, validator, cfg.Limits.PhotoMaxBytes)
 		eventProducer  = eventbus.NewProducer(cfg)
+		outboxRepo     = outboxrepo.New(db)
 		outboxRelay    = outboxservice.New(
-			outboxrepo.New(db),
+			outboxRepo,
 			eventProducer,
 			outboxservice.Config{},
 		)
 	)
+
+	metrics.RegisterOutboxStats(outboxRepo.PendingStats)
 
 	outboxCtx, outboxCancel := context.WithCancel(context.Background())
 
@@ -108,12 +114,14 @@ func New(cfg *config.Config) (*App, error) {
 		Addr:    ":" + cfg.Port,
 		Handler: router,
 	}
+	metricsServer := metrics.NewServer(":" + cfg.MetricsPort)
 
 	slog.Info("http_server_initialized")
 	slog.Info("grpc_server_initialized", "port", cfg.GRPCPort)
 
 	return &App{
 		server:           server,
+		metricsServer:    metricsServer,
 		grpcServer:       grpcServer,
 		grpcPort:         cfg.GRPCPort,
 		eventConsumer:    eventConsumer,

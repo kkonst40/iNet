@@ -10,6 +10,7 @@ import (
 
 	"github.com/kkonst40/svc-chat/internal/config"
 	"github.com/kkonst40/svc-chat/internal/domain/model"
+	"github.com/kkonst40/svc-chat/internal/observability/metrics"
 	"github.com/segmentio/kafka-go"
 )
 
@@ -65,6 +66,7 @@ func (c *Consumer) Run(ctx context.Context) {
 				return
 			}
 
+			metrics.IncKafkaFetchError(topicProfileEvents)
 			slog.Error("kafka_fetch_failed", "error", err, "retry_in", retryDelay)
 
 			timer := time.NewTimer(retryDelay)
@@ -89,7 +91,14 @@ func (c *Consumer) Run(ctx context.Context) {
 			"value_bytes", len(msg.Value),
 		)
 
+		handleStart := time.Now()
 		if err := c.handleMessage(ctx, msg.Value); err != nil {
+			result := "error"
+			if errors.Is(err, errPoisonMessage) {
+				result = "poison"
+			}
+			metrics.ObserveKafkaConsume(msg.Topic, result, time.Since(handleStart))
+
 			slog.Error(
 				"kafka_message_failed",
 				"topic", msg.Topic,
@@ -105,10 +114,13 @@ func (c *Consumer) Run(ctx context.Context) {
 			if !errors.Is(err, errPoisonMessage) {
 				continue
 			}
+		} else {
+			metrics.ObserveKafkaConsume(msg.Topic, "ok", time.Since(handleStart))
 		}
 
 		commitCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		if err := c.reader.CommitMessages(commitCtx, msg); err != nil {
+			metrics.IncKafkaCommitError(msg.Topic)
 			slog.Error(
 				"kafka_commit_failed",
 				"topic", msg.Topic,

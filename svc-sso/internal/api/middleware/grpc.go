@@ -7,13 +7,15 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/kkonst40/svc-sso/internal/observability/metrics"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
-// GRPCUnaryLogger logs every unary gRPC call and converts panics into
-// codes.Internal so a single handler cannot crash the process.
+// GRPCUnaryLogger logs every unary gRPC call, records Prometheus metrics and
+// converts panics into codes.Internal so a single handler cannot crash the
+// process.
 func GRPCUnaryLogger() grpc.UnaryServerInterceptor {
 	return func(
 		ctx context.Context,
@@ -22,6 +24,7 @@ func GRPCUnaryLogger() grpc.UnaryServerInterceptor {
 		handler grpc.UnaryHandler,
 	) (resp any, err error) {
 		start := time.Now()
+		metrics.GRPCServerInFlightInc()
 
 		defer func() {
 			if recovered := recover(); recovered != nil {
@@ -37,13 +40,18 @@ func GRPCUnaryLogger() grpc.UnaryServerInterceptor {
 				err = status.Error(codes.Internal, "internal error")
 			}
 
+			metrics.GRPCServerInFlightDec()
+
 			code := status.Code(err)
+			duration := time.Since(start)
+			metrics.ObserveGRPCServerRequest(info.FullMethod, code, duration)
+
 			level := grpcLogLevel(code)
 
 			attrs := []slog.Attr{
 				slog.String("method", info.FullMethod),
 				slog.String("code", code.String()),
-				slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000),
+				slog.Float64("duration_ms", float64(duration.Microseconds())/1000),
 			}
 			if level >= slog.LevelError && err != nil {
 				attrs = append(attrs, slog.String("error", err.Error()))

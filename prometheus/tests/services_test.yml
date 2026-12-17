@@ -1,0 +1,21 @@
+rule_files:
+  - ../rules/services.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'media_cleanup_runs_total{job="svc-media",result="error"}'
+        values: '0 0 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: MediaCleanupFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: svc-media
+              result: error
+            exp_annotations:
+              summary: "Ошибка очистки медиа (svc-media)"
+              description: "За последний час был хотя бы один неуспешный прогон очистки медиа."

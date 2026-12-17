@@ -10,8 +10,8 @@ import (
 var validEnv = map[string]string{
 	"ENV":                      "prod",
 	"PORT":                     "8080",
-	"PROFILE_GRPC_URL":         "profile:50052",
-	"MEDIA_URL":                "http://media:8084",
+	"PROFILE_GRPC_URL":         "profile:50051",
+	"MEDIA_URL":                "http://media:8080",
 	"MEDIA_INTERNAL_TOKEN":     "internal-token",
 	"MEDIA_TIMEOUT":            "30",
 	"REQUEST_TIMEOUT":          "15",

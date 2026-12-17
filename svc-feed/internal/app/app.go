@@ -15,6 +15,7 @@ import (
 
 type App struct {
 	server        *http.Server
+	metricsServer *http.Server
 	eventConsumer *eventbus.Consumer
 	consumerDone  chan struct{}
 	rateLimiter   *ratelimiter.IPRateLimiter
@@ -29,6 +30,12 @@ func (a *App) Run(ctx context.Context) error {
 		a.eventConsumer.Run(ctx)
 	}()
 
+	go func() {
+		if err := a.metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			slog.Error("metrics_server_failed", "error", err)
+		}
+	}()
+
 	if err := a.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		return fmt.Errorf("HTTP serve error: %w", err)
 	}
@@ -39,6 +46,9 @@ func (a *App) Run(ctx context.Context) error {
 func (a *App) Shutdown(ctx context.Context) {
 	if err := a.server.Shutdown(ctx); err != nil {
 		slog.Error("server_shutdown_failed", "error", err)
+	}
+	if err := a.metricsServer.Shutdown(ctx); err != nil {
+		slog.Error("metrics_server_shutdown_failed", "error", err)
 	}
 
 	select {

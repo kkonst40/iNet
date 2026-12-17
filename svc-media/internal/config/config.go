@@ -22,6 +22,7 @@ const (
 	DefaultPendingTTLHours              = 24
 	DefaultCleanupIntervalMinutes       = 60
 	DefaultMaxConcurrentJobs            = 4
+	DefaultMetricsPort                  = "9090"
 )
 
 type DBConfig struct {
@@ -76,6 +77,7 @@ type Config struct {
 	Env                   string
 	LogLevel              string
 	Port                  string
+	MetricsPort           string
 	RequestTimeoutSeconds int
 	MaxRequestBodyBytes   int64
 	InternalToken         string
@@ -140,10 +142,19 @@ func Load() (*Config, error) {
 		return parsed
 	}
 
+	optionalString := func(key, defaultValue string) string {
+		value, ok := os.LookupEnv(key)
+		if !ok || strings.TrimSpace(value) == "" {
+			return defaultValue
+		}
+		return strings.TrimSpace(value)
+	}
+
 	cfg := &Config{
 		Env:                   requiredString("ENV"),
 		LogLevel:              os.Getenv("LOG_LEVEL"),
 		Port:                  requiredString("PORT"),
+		MetricsPort:           optionalString("METRICS_PORT", DefaultMetricsPort),
 		RequestTimeoutSeconds: optionalInt("REQUEST_TIMEOUT", DefaultRequestTimeoutSeconds),
 		MaxRequestBodyBytes:   optionalInt64("MAX_REQUEST_BODY_BYTES", DefaultMaxRequestBodyBytes),
 		InternalToken:         requiredString("MEDIA_INTERNAL_TOKEN"),
