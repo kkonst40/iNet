@@ -1,0 +1,84 @@
+# AGENTS.md — iNet
+
+Корневые правила и карта монорепозитория для ИИ-агентов. Перед работой с сервисом прочитай его `svc-<name>/AGENTS.md`: там команды, структура и инварианты.
+
+## Проект
+
+iNet — социальная сеть: пять независимых Go-сервисов, веб-клиент и инфраструктура, запускаемые через Docker Compose.
+
+| Каталог | Ответственность | Документация |
+| --- | --- | --- |
+| `svc-sso/` | Аккаунты, логин/пароль, JWT-сессии, gRPC `UserService`, события `user-events` | [AGENTS.md](svc-sso/AGENTS.md), [README.md](svc-sso/README.md) |
+| `svc-profile/` | Публичные профили, аватары, gRPC `ProfileService`, события `profile-events` | [AGENTS.md](svc-profile/AGENTS.md), [README.md](svc-profile/README.md) |
+| `svc-feed/` | Подписки, лента, посты, лайки, комментарии | [AGENTS.md](svc-feed/AGENTS.md), [README.md](svc-feed/README.md) |
+| `svc-chat/` | Личные и групповые чаты, сообщения, вложения, WebSocket | [AGENTS.md](svc-chat/AGENTS.md), [README.md](svc-chat/README.md) |
+| `svc-media/` | Загрузка и обработка фото постов и вложений чата (S3/MinIO) | [AGENTS.md](svc-media/AGENTS.md), [README.md](svc-media/README.md) |
+| `pages/` | HTML/JS-клиент и `nginx.conf` (проксирование `/api/*`, `/ws`, `/media/`) | — |
+| `docs/` | Общие контракты: [logging.md](docs/logging.md), [metrics.md](docs/metrics.md), [user-events.md](docs/user-events.md), [profile-events.md](docs/profile-events.md) | — |
+| `kafka/`, `prometheus/`, `grafana/`, `alertmanager/` | Топики, метрики/алерты, дашборды | — |
+| `docker-compose.yaml`, `docker-compose.dev.yaml`, `Makefile` | Запуск стека и служебные команды | [README.md](README.md) |
+
+## Команды
+
+Из корня репозитория:
+
+```bash
+make up                # обычный запуск (наружу только nginx:80)
+make up-dev            # dev-стек, порты сервисов только на 127.0.0.1
+make down              # остановить обычный стек (для dev: make down-dev)
+make migrate           # все сервисы; или make migrate-sso / -chat / -feed / -profile / -media
+make test-integration  # интеграционные тесты всех сервисов (нужен Docker)
+make lint              # golangci-lint во всех сервисах
+make check-alerts      # проверка конфигов Prometheus/Alertmanager
+make reload-nginx      # после правки pages/nginx.conf
+```
+
+Перед первым запуском скопируй `.env.example` → `.env` в корне и в каждом сервисе, см. [README.md](README.md). `.env` не коммитить.
+
+Внутри `svc-<name>/`:
+
+```bash
+go test ./...
+go vet ./...
+golangci-lint run
+go test -tags=integration -count=1 ./internal/integration/...   # testcontainers, нужен Docker
+go run ./cmd/migrate
+go run ./cmd/server
+```
+
+## Общие правила
+
+- Каждый сервис — отдельный Go-модуль (`github.com/kkonst40/svc-<name>`, Go 1.27.1). Импортов между сервисами нет: общие контракты передаются через gRPC (`proto/*.proto`, сгенерированные копии в `internal/gen/`), Kafka-события (структуры дублируются в каждом сервисе по `docs/*.md`) и HTTP/JWT.
+- `internal/gen/**` и `*.pb.go` — сгенерированный код, руками не редактировать. Актуальные контракты — в `svc-*/proto/*.proto`.
+- CI (`.github/workflows/ci.yml`) в каждом сервисе проверяет `gofmt`, `go vet ./...`, `go test -race -count=1 -shuffle=on ./...`, `golangci-lint run` (`.golangci.yml`: стандартные линтеры + `errorlint`, `nilerr`, `sqlclosecheck`) и интеграционные тесты с `-tags=integration`. Перед завершением задачи прогони эти проверки в затронутых сервисах.
+- JWT: HS256, общие `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, claims `id`, `userName`, `sid`, `iss`, `aud`, `exp`; каждый сервис проверяет токен локально.
+- Kafka: контракты событий — в [docs/user-events.md](docs/user-events.md) и [docs/profile-events.md](docs/profile-events.md); топики объявлены в `kafka/topics.txt`. Изменение контракта требует синхронного обновления продюсера, всех потребителей и документа. У каждого потребителя своя consumer group; доставка at-least-once, потребители должны быть идемпотентны.
+- HTTP-сервисы слушают `8080`, gRPC — `50051` внутри Docker-сети; наружу в основном compose опубликован только nginx (`80`), в dev-конфиге порты проброшены только на `127.0.0.1`. Внутренние ручки (например, `/internal/...` в `svc-media`) не должны попадать в публичный nginx.
+- Наблюдаемость: только `log/slog` и `audit.Success` для успешных бизнес-действий; стандартный `log` и `fmt.Print*` в runtime-коде не использовать. Не логируй пароли, токены, тела запросов/ответов, тексты сообщений и персональные данные. Метрики — отдельный HTTP-сервер `METRICS_PORT` с `/metrics` (см. [docs/logging.md](docs/logging.md), [docs/metrics.md](docs/metrics.md)).
+- Миграции: только новый нумерованный файл в `svc-*/migrations/` (встроены через `migrations/embed.go`); уже применённые миграции не редактировать.
+- Секреты, токены и `.env` в репозиторий не коммитить.
+
+## Актуальность AGENTS.md
+
+`AGENTS.md` — часть изменения, а не задача «потом». Если меняешь команды, структуру, зависимости, контракты, порты, переменные окружения или инварианты — обнови соответствующий `svc-*/AGENTS.md` (и вынесенный файл в `svc-<name>/docs/`, если раздел туда вынесен) в том же изменении/PR. Заметил устаревшую информацию по пути — исправь сразу.
+
+| Что изменилось | Что обновить |
+| --- | --- |
+| Команда, переменная окружения, порт, compose-сервис | `svc-*/AGENTS.md` (разделы «Команды»/«Границы») и `README.md` сервиса |
+| Пакет, слой, проводка, зависимость | раздел «Архитектура» в `svc-*/AGENTS.md` или вынесенный `docs/ARCHITECTURE.md`; при изменении связей между сервисами — таблица в этом файле |
+| Kafka-событие, gRPC proto, JWT, межсервисный HTTP-контракт | `svc-*/AGENTS.md`, при необходимости этот файл и `docs/*.md` |
+| Новый инвариант, жизненный цикл, архитектурное решение | `svc-*/AGENTS.md` или `svc-<name>/docs/DECISIONS.md` |
+| Новый/удалённый `svc-*` или общий каталог | таблица «Проект» в этом файле |
+
+## Если AGENTS.md разрастается
+
+- Пока `svc-*/AGENTS.md` укладывается в ~150 строк, а отдельный раздел — в ~40 строк, вся информация живёт в `AGENTS.md`.
+- Если файл или раздел превышает ориентир либо детали нужны только для узкой задачи, вынеси раздел в `svc-<name>/docs/<ТЕМА>.md`: `ARCHITECTURE.md` (слои, потоки данных, взаимодействия), `DECISIONS.md` (инварианты и почему так), `OPERATIONS.md` (миграции, фоновые задачи, troubleshooting), при необходимости `TESTING.md`, `EVENTS.md` и т.п. Создавай только реально нужные файлы, заранее ничего не заводи.
+- Сервисные документы — в `svc-<name>/docs/`, общепроектные — в корневом `docs/`.
+- В `AGENTS.md` оставь краткое резюме (3–7 строк) и относительную ссылку на вынесенный файл. Детали не дублируй: истина — в вынесенном файле, резюме — навигация. При обновлении деталей правь вынесенный файл и проверяй, что резюме и ссылка соответствуют ему.
+
+## Перед завершением задачи
+
+- [ ] Затронутые `svc-*/AGENTS.md` и вынесенные `docs/*.md` актуальны.
+- [ ] Новые относительные ссылки в `AGENTS.md` ведут на существующие файлы (это проверяет CI-job `agents`).
+- [ ] Прогнаны проверки в затронутых сервисах (`gofmt`, `go vet ./...`, `go test -race -count=1 -shuffle=on ./...`, при необходимости `golangci-lint run` и интеграционные тесты).

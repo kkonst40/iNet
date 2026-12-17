@@ -96,3 +96,46 @@ jobs:
 
       - name: Integration tests
         run: go test -tags=integration -count=1 ./internal/integration/...
+
+  agents:
+    name: AGENTS.md
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check AGENTS.md files and links
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+
+          if [[ ! -f AGENTS.md ]]; then
+            echo "::error::Missing root AGENTS.md"
+            status=1
+          fi
+
+          for dir in svc-*; do
+            if [[ ! -f "$dir/AGENTS.md" ]]; then
+              echo "::error::Missing $dir/AGENTS.md"
+              status=1
+            fi
+          done
+
+          while IFS= read -r file; do
+            dir=$(dirname "$file")
+            while IFS= read -r target; do
+              case "$target" in
+                http://*|https://*|mailto:*|'#'*) continue ;;
+              esac
+              target="${target%%#*}"
+              [[ -z "$target" ]] && continue
+              if [[ ! -e "$dir/$target" ]]; then
+                echo "::error file=$file::Broken link: $target"
+                status=1
+              fi
+            done < <(grep -oE '\]\([^)]+\)' "$file" | sed -E 's/^\]\(//; s/\)$//' || true)
+          done < <(find . -name AGENTS.md -not -path './.git/*')
+
+          exit "$status"
