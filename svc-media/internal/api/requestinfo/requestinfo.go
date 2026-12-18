@@ -19,9 +19,11 @@ type Info struct {
 	errorKind string
 	err       error
 
-	clientIP    string
-	rateLimit   float64
-	rateLimited bool
+	rateLimitScope string
+	rateLimitClass string
+	clientIP       string
+	rateLimit      float64
+	rateLimited    bool
 }
 
 func New(requestID uuid.UUID) *Info {
@@ -78,18 +80,20 @@ func (i *Info) Error() (string, error) {
 	return i.errorKind, i.err
 }
 
-func (i *Info) SetRateLimit(clientIP string, limit float64) {
+func (i *Info) SetRateLimit(scope, class, clientIP string, limit float64) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 
+	i.rateLimitScope = scope
+	i.rateLimitClass = class
 	i.clientIP = clientIP
 	i.rateLimit = limit
 	i.rateLimited = true
 }
 
-func (i *Info) RateLimit() (string, float64, bool) {
+func (i *Info) RateLimit() (scope, class, clientIP string, limit float64, ok bool) {
 	i.mu.RLock()
 	defer i.mu.RUnlock()
 
-	return i.clientIP, i.rateLimit, i.rateLimited
+	return i.rateLimitScope, i.rateLimitClass, i.clientIP, i.rateLimit, i.rateLimited
 }

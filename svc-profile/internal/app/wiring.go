@@ -37,8 +37,16 @@ func New(cfg *config.Config) (*App, error) {
 	metrics.RegisterDBPool(db)
 	slog.Info("database_connected")
 
+	redisClient, err := SetupRedis(cfg.Redis.Host, cfg.Redis.Port, cfg.Redis.Password, cfg.Redis.DB)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	slog.Info("redis_connected")
+
 	photos, err := storage.NewS3(cfg)
 	if err != nil {
+		_ = redisClient.Close()
 		db.Close()
 		return nil, err
 	}
@@ -47,6 +55,7 @@ func New(cfg *config.Config) (*App, error) {
 	err = photos.EnsureBucket(bucketCtx)
 	bucketCancel()
 	if err != nil {
+		_ = redisClient.Close()
 		db.Close()
 		return nil, fmt.Errorf("ensure photo bucket: %w", err)
 	}
@@ -58,6 +67,7 @@ func New(cfg *config.Config) (*App, error) {
 		grpc.WithUnaryInterceptor(metrics.GRPCUnaryClientInterceptor("sso")),
 	)
 	if err != nil {
+		_ = redisClient.Close()
 		db.Close()
 		return nil, fmt.Errorf("create SSO client: %w", err)
 	}
@@ -81,7 +91,7 @@ func New(cfg *config.Config) (*App, error) {
 			cfg.Limits.PhotoMaxBytes,
 		)
 		tokenValidator = auth.NewTokenValidator(cfg)
-		rateLimiter    = ratelimiter.New(cfg)
+		rateLimiter    = ratelimiter.NewRedis(redisClient, cfg.RateLimiter.RedisKeyPrefix)
 		eventConsumer  = eventbus.NewConsumer(cfg, profileService)
 		validator      = handler.NewValidatorWithMaxBodyBytes(cfg.MaxRequestBodyBytes)
 		profileHandler = profilehandler.New(profileService, validator, cfg.Limits.PhotoMaxBytes)
@@ -130,7 +140,7 @@ func New(cfg *config.Config) (*App, error) {
 		outboxDispatcher: outboxRelay,
 		outboxCtx:        outboxCtx,
 		outboxCancel:     outboxCancel,
-		rateLimiter:      rateLimiter,
+		redisClient:      redisClient,
 		grpcConn:         conn,
 		db:               db,
 	}, nil

@@ -27,8 +27,16 @@ func New(cfg *config.Config) (*App, error) {
 	metrics.RegisterDBPool(db)
 	slog.Info("database_connected")
 
+	redisClient, err := SetupRedis(cfg.Redis.Host, cfg.Redis.Port, cfg.Redis.Password, cfg.Redis.DB)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	slog.Info("redis_connected")
+
 	store, err := storage.NewS3(cfg)
 	if err != nil {
+		_ = redisClient.Close()
 		db.Close()
 		return nil, err
 	}
@@ -37,6 +45,7 @@ func New(cfg *config.Config) (*App, error) {
 	err = store.EnsureBuckets(bucketCtx)
 	bucketCancel()
 	if err != nil {
+		_ = redisClient.Close()
 		db.Close()
 		return nil, err
 	}
@@ -64,7 +73,7 @@ func New(cfg *config.Config) (*App, error) {
 	)
 
 	tokenValidator := auth.NewTokenValidator(cfg)
-	rateLimiter := ratelimiter.New(cfg)
+	rateLimiter := ratelimiter.NewRedis(redisClient, cfg.RateLimiter.RedisKeyPrefix)
 	publicHandler := mediahandler.New(mediaService, cfg.Limits.MaxUploadBytes)
 	internalHandler := internalmedia.New(mediaService)
 
@@ -87,7 +96,7 @@ func New(cfg *config.Config) (*App, error) {
 	return &App{
 		server:          server,
 		metricsServer:   metricsServer,
-		rateLimiter:     rateLimiter,
+		redisClient:     redisClient,
 		mediaService:    mediaService,
 		cleanupInterval: cfg.Limits.CleanupInterval,
 		db:              db,

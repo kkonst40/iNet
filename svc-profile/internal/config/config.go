@@ -54,11 +54,24 @@ type KafkaConfig struct {
 	Port string
 }
 
+type RedisConfig struct {
+	Host     string
+	Port     string
+	Password string
+	DB       int
+}
+
+type RateLimitRuleConfig struct {
+	RPS   int
+	Burst int
+}
+
 type RateLimiterConfig struct {
-	Limit                  int
-	MaxBurst               int
-	CleanupIntervalSeconds int
-	IPIdleLifetimeSeconds  int
+	Read           RateLimitRuleConfig
+	Write          RateLimitRuleConfig
+	Heavy          RateLimitRuleConfig
+	PublicRead     RateLimitRuleConfig
+	RedisKeyPrefix string
 }
 
 // S3Config describes the MinIO/S3 bucket that stores profile photos.
@@ -98,6 +111,7 @@ type Config struct {
 	MaxRequestBodyBytes   int64
 	JWT                   JWTConfig
 	DB                    DBConfig
+	Redis                 RedisConfig
 	Kafka                 KafkaConfig
 	RateLimiter           RateLimiterConfig
 	S3                    S3Config
@@ -216,15 +230,34 @@ func Load() (*Config, error) {
 			Password: getEnvString("POSTGRES_PASSWORD"),
 			DBName:   getEnvString("POSTGRES_DB"),
 		},
+		Redis: RedisConfig{
+			Host:     getOptionalString("REDIS_HOST", "profile-redis"),
+			Port:     getOptionalString("REDIS_PORT", "6379"),
+			Password: getOptionalString("REDIS_PASSWORD", ""),
+			DB:       getOptionalInt("REDIS_DB", 0),
+		},
 		Kafka: KafkaConfig{
 			Host: getEnvString("KAFKA_HOST"),
 			Port: getEnvString("KAFKA_PORT"),
 		},
 		RateLimiter: RateLimiterConfig{
-			Limit:                  getEnvInt("IP_RATE_LIMIT"),
-			MaxBurst:               getEnvInt("IP_RATE_MAX_BURST"),
-			CleanupIntervalSeconds: getEnvInt("IP_RATE_CLEANUP_INTERVAL"),
-			IPIdleLifetimeSeconds:  getEnvInt("IP_RATE_IDLE_LIFETIME"),
+			Read: RateLimitRuleConfig{
+				RPS:   getOptionalInt("RATE_LIMIT_READ_RPS", 20),
+				Burst: getOptionalInt("RATE_LIMIT_READ_BURST", 40),
+			},
+			Write: RateLimitRuleConfig{
+				RPS:   getOptionalInt("RATE_LIMIT_WRITE_RPS", 2),
+				Burst: getOptionalInt("RATE_LIMIT_WRITE_BURST", 10),
+			},
+			Heavy: RateLimitRuleConfig{
+				RPS:   getOptionalInt("RATE_LIMIT_HEAVY_RPS", 1),
+				Burst: getOptionalInt("RATE_LIMIT_HEAVY_BURST", 12),
+			},
+			PublicRead: RateLimitRuleConfig{
+				RPS:   getOptionalInt("RATE_LIMIT_PUBLIC_READ_RPS", 100),
+				Burst: getOptionalInt("RATE_LIMIT_PUBLIC_READ_BURST", 200),
+			},
+			RedisKeyPrefix: getOptionalString("RATE_LIMIT_REDIS_KEY_PREFIX", "ratelimit:svc-profile:"),
 		},
 		S3: S3Config{
 			Endpoint:      getEnvString("S3_ENDPOINT"),
@@ -278,11 +311,23 @@ func Load() (*Config, error) {
 	if cfg.RequestTimeoutSeconds <= 0 {
 		addInvalid("REQUEST_TIMEOUT must be greater than zero")
 	}
-	if cfg.RateLimiter.Limit <= 0 || cfg.RateLimiter.MaxBurst <= 0 {
-		addInvalid("IP_RATE_LIMIT and IP_RATE_MAX_BURST must be greater than zero")
+	validateRule := func(name string, rule RateLimitRuleConfig) {
+		if rule.RPS <= 0 || rule.Burst <= 0 {
+			addInvalid("RATE_LIMIT_%s_RPS and RATE_LIMIT_%s_BURST must be greater than zero", name, name)
+		}
 	}
-	if cfg.RateLimiter.CleanupIntervalSeconds <= 0 || cfg.RateLimiter.IPIdleLifetimeSeconds <= 0 {
-		addInvalid("IP_RATE_CLEANUP_INTERVAL and IP_RATE_IDLE_LIFETIME must be greater than zero")
+	validateRule("READ", cfg.RateLimiter.Read)
+	validateRule("WRITE", cfg.RateLimiter.Write)
+	validateRule("HEAVY", cfg.RateLimiter.Heavy)
+	validateRule("PUBLIC_READ", cfg.RateLimiter.PublicRead)
+	if cfg.RateLimiter.RedisKeyPrefix == "" {
+		addInvalid("RATE_LIMIT_REDIS_KEY_PREFIX must not be empty")
+	}
+	if cfg.Redis.Host == "" || cfg.Redis.Port == "" {
+		addInvalid("REDIS_HOST and REDIS_PORT must not be empty")
+	}
+	if cfg.Redis.DB < 0 {
+		addInvalid("REDIS_DB must not be negative")
 	}
 	if cfg.S3.PublicBaseURL == "" {
 		addInvalid("S3_PUBLIC_BASE_URL must not be empty")

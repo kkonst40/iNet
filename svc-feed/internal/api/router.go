@@ -24,38 +24,57 @@ func NewRouter(
 	subscriptionHandler *subscriptionhandler.Handler,
 	profileHandler *profilehandler.Handler,
 	tokenValidator *auth.TokenValidator,
-	rateLimiter *ratelimiter.IPRateLimiter,
+	rateLimiter ratelimiter.Limiter,
 	cfg *config.Config,
 ) http.Handler {
 	router := http.NewServeMux()
 
-	router.HandleFunc("GET /feed", feedHandler.GetFeed)
+	readRule := ratelimiter.Rule{
+		Class: "read",
+		Rate:  float64(cfg.RateLimiter.Read.RPS),
+		Burst: cfg.RateLimiter.Read.Burst,
+	}
+	writeRule := ratelimiter.Rule{
+		Class: "write",
+		Rate:  float64(cfg.RateLimiter.Write.RPS),
+		Burst: cfg.RateLimiter.Write.Burst,
+	}
+	contentRule := ratelimiter.Rule{
+		Class: "content",
+		Rate:  float64(cfg.RateLimiter.Content.RPS),
+		Burst: cfg.RateLimiter.Content.Burst,
+	}
 
-	router.HandleFunc("POST /posts", postHandler.Create)
-	router.HandleFunc("GET /posts/{postId}", postHandler.Get)
-	router.HandleFunc("DELETE /posts/{postId}", postHandler.Delete)
-	router.HandleFunc("GET /users/{userId}/posts", postHandler.GetByAuthor)
+	handle := func(pattern string, rule ratelimiter.Rule, handler http.Handler) {
+		router.Handle(pattern, middleware.LimitUser(rateLimiter, rule)(handler))
+	}
 
-	router.HandleFunc("POST /posts/{postId}/likes", likeHandler.Like)
-	router.HandleFunc("DELETE /posts/{postId}/likes", likeHandler.Unlike)
+	handle("GET /feed", readRule, http.HandlerFunc(feedHandler.GetFeed))
 
-	router.HandleFunc("GET /posts/{postId}/comments", commentHandler.GetTree)
-	router.HandleFunc("POST /posts/{postId}/comments", commentHandler.Create)
-	router.HandleFunc("DELETE /comments/{commentId}", commentHandler.Delete)
+	handle("POST /posts", contentRule, http.HandlerFunc(postHandler.Create))
+	handle("GET /posts/{postId}", readRule, http.HandlerFunc(postHandler.Get))
+	handle("DELETE /posts/{postId}", writeRule, http.HandlerFunc(postHandler.Delete))
+	handle("GET /users/{userId}/posts", readRule, http.HandlerFunc(postHandler.GetByAuthor))
 
-	router.HandleFunc("PUT /users/{userId}/subscription", subscriptionHandler.Follow)
-	router.HandleFunc("DELETE /users/{userId}/subscription", subscriptionHandler.Unfollow)
-	router.HandleFunc("GET /users/{userId}/followers", subscriptionHandler.GetFollowers)
-	router.HandleFunc("GET /users/{userId}/following", subscriptionHandler.GetFollowing)
+	handle("POST /posts/{postId}/likes", writeRule, http.HandlerFunc(likeHandler.Like))
+	handle("DELETE /posts/{postId}/likes", writeRule, http.HandlerFunc(likeHandler.Unlike))
 
-	router.HandleFunc("GET /users/by-login", profileHandler.GetByLogin)
-	router.HandleFunc("GET /users/{userId}", profileHandler.GetByID)
+	handle("GET /posts/{postId}/comments", readRule, http.HandlerFunc(commentHandler.GetTree))
+	handle("POST /posts/{postId}/comments", contentRule, http.HandlerFunc(commentHandler.Create))
+	handle("DELETE /comments/{commentId}", writeRule, http.HandlerFunc(commentHandler.Delete))
+
+	handle("PUT /users/{userId}/subscription", writeRule, http.HandlerFunc(subscriptionHandler.Follow))
+	handle("DELETE /users/{userId}/subscription", writeRule, http.HandlerFunc(subscriptionHandler.Unfollow))
+	handle("GET /users/{userId}/followers", readRule, http.HandlerFunc(subscriptionHandler.GetFollowers))
+	handle("GET /users/{userId}/following", readRule, http.HandlerFunc(subscriptionHandler.GetFollowing))
+
+	handle("GET /users/by-login", readRule, http.HandlerFunc(profileHandler.GetByLogin))
+	handle("GET /users/{userId}", readRule, http.HandlerFunc(profileHandler.GetByID))
 
 	httpStack := middleware.CreateStack(
 		middleware.Logger,
 		middleware.Recovery,
 		middleware.Metrics,
-		middleware.LimitRate(rateLimiter),
 		middleware.Timeout(time.Duration(cfg.RequestTimeoutSeconds)*time.Second),
 		middleware.Auth(tokenValidator),
 	)

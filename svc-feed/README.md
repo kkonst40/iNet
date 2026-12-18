@@ -71,6 +71,14 @@ GET    /users/{userId}
 `nickname`; для отображения следует использовать `nickname` с fallback на
 `login`.
 
+## Rate limiting
+
+Запросы лимитируются по пользователю (`user_id` из JWT) через Redis token
+bucket в `feed-redis` (ключи `ratelimit:svc-feed:*`): классы `read` (20 rps /
+burst 40), `write` (2/10) и `content` (1/5 — создание постов и комментариев).
+На отказ `429` отдаются `Retry-After` и `RateLimit-*`. Переменные
+`RATE_LIMIT_*` описаны в `.env.example` (см. [`docs/rate-limiting.md`](../docs/rate-limiting.md)).
+
 ## Миграции
 
 ```bash
@@ -89,7 +97,6 @@ go run ./cmd/migrate
 внутри Docker-сети), база — `feed-db` (порт `5432` внутри Docker-сети),
 Redis — `feed-redis` (порт `6379` внутри Docker-сети).
 
-В основном compose наружу опубликован только `nginx` (порт `80`). В
-`docker-compose.dev.yaml` (`make up-dev`) порты дополнительно доступны на
+В локальном `docker-compose.yaml` (`make up`) порты сервисов опубликованы на
 хосте только через `127.0.0.1`: `feed-app` — `8082`, `feed-db` — `5434`,
-`feed-redis` — `6381`.
+`feed-redis` — `6381`; `nginx` доступен на порту `80`.

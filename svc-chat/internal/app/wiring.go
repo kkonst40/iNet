@@ -77,8 +77,8 @@ func New(cfg *config.Config) (*App, error) {
 		dispatcher     = dispatcher.New(wsBus, chatUserRepo)
 		tokenValidator = auth.NewTokenValidator(cfg)
 		ticketStore    = auth.NewTicketStore(redisClient, time.Duration(cfg.WSTicketTTLSeconds)*time.Second)
-		rateLimiter    = ratelimiter.New(cfg)
-		connTracker    = conntracker.New(cfg.WSConnsPerIP)
+		rateLimiter    = ratelimiter.NewRedis(redisClient, cfg.RateLimiter.RedisKeyPrefix)
+		connTracker    = conntracker.New(cfg.WSConnsPerUser)
 	)
 
 	eventConsumer := eventbus.NewConsumer(cfg, userInfoCache)
@@ -130,7 +130,6 @@ func New(cfg *config.Config) (*App, error) {
 		consumerDone:  make(chan struct{}),
 		wsHub:         wsHub,
 		wsBus:         wsBus,
-		rateLimiter:   rateLimiter,
 		redisClient:   redisClient,
 		grpcConn:      conn,
 		db:            db,

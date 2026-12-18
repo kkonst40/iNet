@@ -6,7 +6,7 @@
 
 - Владеет: логином, хешем пароля, `login_version`, сессиями (Redis), outbox и событиями `user-events`.
 - Не владеет: публичным профилем (никнейм, аватар, био, дата рождения — `svc-profile`).
-- Зависимости: PostgreSQL `sso-db`, Redis `sso-redis`, Kafka (producer `user-events` через outbox-relay).
+- Зависимости: PostgreSQL `sso-db`, Redis `sso-redis` (сессии и rate limiting), Kafka (producer `user-events` через outbox-relay).
 - Кто использует: `svc-profile` ходит по gRPC `UserService` и читает `user-events`; `svc-chat` и `svc-feed` напрямую в `svc-sso` не обращаются.
 
 ## Команды
@@ -22,7 +22,7 @@ go run ./cmd/migrate
 go run ./cmd/server
 ```
 
-Из корня: `make migrate-sso`, `make up-dev`. Миграции встроены через `migrations/embed.go`.
+Из корня: `make migrate-sso`, `make up`. Миграции встроены через `migrations/embed.go`.
 
 ## Архитектура
 
@@ -43,6 +43,7 @@ go run ./cmd/server
 - `login_version` растёт при каждой смене логина. Изменение пользователя и запись `LOGIN_UPDATE` в outbox выполняются в одной транзакции. Kafka-key — `user_<user_id>`, `payload` — вложенный JSON-объект (без двойного кодирования), доставка at-least-once. Контракт — [docs/user-events.md](../docs/user-events.md); менять его можно только вместе с потребителями (`svc-profile`) и документацией.
 - Валидация: логин 5–20 символов `A-Za-z0-9_`; пароль 8–32 символа из разрешённого набора (настраивается `CRED_*`). Занятый логин — `409`, неверная пара логин/пароль — `401`, неверный текущий пароль — `403`.
 - `DELETE /{id}` удаляет только самого себя и отзывает сессии. Событие удаления пользователя не публикуется — связанные данные в других сервисах автоматически не чистятся.
+- Rate limiting: Redis token bucket (`internal/api/limit/ratelimiter`); `POST /login` — по IP (`auth_login_ip`) и паре `(IP, SHA-256 логина)` (`auth_login_key`, тело запроса читается и восстанавливается middleware), `/register` и `/refresh` — по IP, остальные ручки — per-user `read`/`write` после `Auth`. Ключи `ratelimit:svc-sso:*`; при ошибке Redis запрос пропускается (fail-open). См. [docs/rate-limiting.md](../docs/rate-limiting.md).
 - Ошибки клиента в HTTP отдаются текстом (`http.Error`), а не JSON-конвертом, как в остальных сервисах.
 - Наблюдаемость: `log/slog` с контекстом запроса, `audit.Success` после успешных действий, gRPC-интерцептор `GRPCUnaryLogger`. Логгер редактирует чувствительные поля, но логировать пароли, токены и логины в атрибутах всё равно нельзя. Правила — [docs/logging.md](../docs/logging.md), [docs/metrics.md](../docs/metrics.md).
 

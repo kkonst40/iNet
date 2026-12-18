@@ -1,0 +1,24 @@
+# Override для локальных нагрузочных прогонов k6 поверх docker-compose.yaml
+# (см. load/README.md).
+#
+# Поднимает только IP-зависимые auth-лимиты svc-sso: все VU k6 на локальной
+# машине приходят в nginx с одного IP, поэтому seed (регистрация сотен
+# пользователей) и одновременный логин VU при старте иначе упираются в
+# auth_*_ip. Per-user бизнес-лимиты (read/write/content/heavy/public_read) и
+# auth_login_key остаются штатными: сценарии используют отдельного
+# пользователя на каждый VU и проверяют реальную конфигурацию лимитов.
+#
+# Запуск:
+#   make load-up        # применить override к текущему локальному стеку
+#   make load-restore   # вернуть штатные лимиты
+# Или изолированный проект i-load (рекомендуется):
+#   make load-stack-up / make load-stack-down
+services:
+  sso-app:
+    environment:
+      RATE_LIMIT_AUTH_LOGIN_IP_PER_MINUTE: "60000"
+      RATE_LIMIT_AUTH_LOGIN_IP_BURST: "2000"
+      RATE_LIMIT_AUTH_REGISTER_IP_PER_MINUTE: "60000"
+      RATE_LIMIT_AUTH_REGISTER_IP_BURST: "2000"
+      RATE_LIMIT_AUTH_REFRESH_IP_PER_MINUTE: "60000"
+      RATE_LIMIT_AUTH_REFRESH_IP_BURST: "2000"

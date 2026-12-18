@@ -39,9 +39,11 @@
   логины, никнеймы и аватары;
 - Kafka producer + outbox для топика `profile-events`;
 - JWT-аутентификация по тому же контракту, что в `svc-chat` и
-  `svc-feed`.
+  `svc-feed`;
+- Redis 8 (`profile-redis`) — только per-user/IP rate limiting (token bucket).
 
-Redis не используется: у сервиса нет данных, которые нужно кешировать.
+Redis используется исключительно для rate limiting: ключи
+`ratelimit:svc-profile:*` и счётчики `middleware.LimitUser`/`LimitIP`.
 
 ## API
 
@@ -274,7 +276,8 @@ message UserInfo {
 | `AVATAR_JPEG_QUALITY` | качество JPEG-аватара (`85`) |
 | `AVATAR_MAX_SOURCE_PIXELS` | максимум пикселей исходного изображения |
 | `AVATAR_MAX_SOURCE_DIMENSION` | максимум ширины/высоты исходного изображения |
-| `IP_RATE_*` | ограничение частоты запросов по IP |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB` | Redis для rate limiting (по умолчанию `profile-redis:6379`) |
+| `RATE_LIMIT_*` | per-user классы `read`/`write`/`heavy`, отдельный `RATE_LIMIT_PUBLIC_READ_*` (100/200) для анонимного `GET /profiles/{id}/avatar` по IP, префикс ключей (см. `.env.example`, [docs/rate-limiting.md](../docs/rate-limiting.md)) |
 
 ## Миграции
 
@@ -329,14 +332,15 @@ go test -tags=integration -count=1 ./internal/integration/...
 - `profile-app` — HTTP-приложение, порт `8080`, и gRPC-сервер, порт `50051`
   внутри Docker-сети;
 - `profile-db` — PostgreSQL, порт `5432` внутри Docker-сети;
+- `profile-redis` — Redis для rate limiting, порт `6379` внутри Docker-сети;
 - `profile-db-migrate` — одноразовые миграции;
 - `minio` — общее объектное хранилище (аватарки и фото постов/чата), порты
   `9000` (API) и `9001` (консоль) внутри Docker-сети.
 
-В основном compose наружу опубликован только `nginx` (порт `80`). В
-`docker-compose.dev.yaml` (`make up-dev`) порты дополнительно доступны на
+В локальном `docker-compose.yaml` (`make up`) порты сервисов опубликованы на
 хосте только через `127.0.0.1`: HTTP `8083`, gRPC `50052`, PostgreSQL `5435`,
-MinIO — `9002` (API) и `9003` (консоль).
+Redis `6382`, MinIO — `9002` (API) и `9003` (консоль); `nginx` доступен на
+порту `80`.
 
 Официальные образы MinIO больше не публикуются в Docker Hub, поэтому в compose
 закреплён образ `bitnamilegacy/minio:2025.7.23-debian-12-r5` — это обычный

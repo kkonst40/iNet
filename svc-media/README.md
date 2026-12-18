@@ -24,12 +24,14 @@
 - PostgreSQL 17 (`media-db`) — `media_assets` и `media_links`;
 - MinIO/S3 — общий контейнер `minio` с бакетами `media-public` и
   `media-private`;
+- Redis 8 (`media-redis`) — только per-user rate limiting (token bucket);
 - JWT-аутентификация для публичных ручек;
 - внутренний токен `X-Internal-Token` для service-to-service API;
 - обработка изображений через `disintegration/imaging`.
 
-Redis и Kafka не используются: сервис не кеширует данные и не публикует
-события.
+Kafka не используется: сервис не публикует события. Redis используется только
+для rate limiting (ключи `ratelimit:svc-media:*`); внутренние ручки
+`/internal/media/*` не лимитируются.
 
 ## Хранение данных
 
@@ -183,7 +185,8 @@ GET  /internal/media/assets/{mediaId}/content?variant=full|thumb
 | `MEDIA_PENDING_TTL_HOURS` | TTL незакреплённой загрузки |
 | `MEDIA_CLEANUP_INTERVAL_MINUTES` | период фоновой очистки |
 | `MEDIA_MAX_CONCURRENT_JOBS` | параллельная обработка изображений |
-| `IP_RATE_*` | ограничение частоты запросов |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB` | Redis для rate limiting (по умолчанию `media-redis:6379`) |
+| `RATE_LIMIT_*` | per-user классы `write`/`heavy` и префикс ключей (см. `.env.example`, [docs/rate-limiting.md](../docs/rate-limiting.md)) |
 | `ENV`, `LOG_LEVEL` | окружение и логирование |
 
 ## Миграции
@@ -220,14 +223,15 @@ go test -tags=integration ./internal/integration
 
 - `media-app` — HTTP-приложение, порт `8080` внутри Docker-сети;
 - `media-db` — PostgreSQL, порт `5432` внутри Docker-сети;
+- `media-redis` — Redis для rate limiting, порт `6379` внутри Docker-сети;
 - `media-db-migrate` — одноразовые миграции;
 - `minio` — общее объектное хранилище, порты `9000` (API) и `9001`
   (консоль) внутри Docker-сети.
 
-В основном compose наружу опубликован только `nginx` (порт `80`). В
-`docker-compose.dev.yaml` (`make up-dev`) порты дополнительно доступны на
+В локальном `docker-compose.yaml` (`make up`) порты сервисов опубликованы на
 хосте только через `127.0.0.1`: `media-app` — `8084`, `media-db` — `5436`,
-MinIO — `9002` (API) и `9003` (консоль).
+`media-redis` — `6383`, MinIO — `9002` (API) и `9003` (консоль); `nginx`
+доступен на порту `80`.
 
 При старте сервис сам создаёт бакеты и включает анонимное чтение для
 `media-public`.

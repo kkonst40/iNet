@@ -343,19 +343,30 @@ func TestLoggerRequestIDHeader(t *testing.T) {
 	})
 }
 
+type staticLimiter struct {
+	decision ratelimiter.Decision
+	err      error
+	calls    int
+}
+
+func (s *staticLimiter) Allow(context.Context, string, string, ratelimiter.Rule) (ratelimiter.Decision, error) {
+	s.calls++
+	return s.decision, s.err
+}
+
 func TestLimitRateDoesNotLogAllowedRequestsAndLogs429(t *testing.T) {
+	rule := ratelimiter.Rule{Class: "read", Rate: 20, Burst: 40}
+
 	t.Run("allowed request has no rate limit noise", func(t *testing.T) {
 		buf := captureDefaultLogger(t)
-		limiter := ratelimiter.New(&config.Config{
-			RateLimiter: config.RateLimiterConfig{
-				Limit:                  100,
-				MaxBurst:               100,
-				CleanupIntervalSeconds: 3600,
-				IPIdleLifetimeSeconds:  3600,
-			},
-		})
+		limiter := &staticLimiter{decision: ratelimiter.Decision{
+			Allowed:   true,
+			Limit:     40,
+			Remaining: 39,
+			Reset:     time.Second,
+		}}
 
-		handler := Logger(LimitRate(limiter)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		handler := Logger(LimitIP(limiter, rule)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 		})))
 
@@ -363,22 +374,27 @@ func TestLimitRateDoesNotLogAllowedRequestsAndLogs429(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		handler.ServeHTTP(recorder, request)
 
+		require.Equal(t, http.StatusNoContent, recorder.Code)
+		require.Equal(t, "40", recorder.Header().Get("RateLimit-Limit"))
+		require.Equal(t, "39", recorder.Header().Get("RateLimit-Remaining"))
+		require.Equal(t, 1, limiter.calls)
+
 		entries := decodeLogEntries(t, buf)
 		require.Len(t, entries, 1)
+		require.NotContains(t, entries[0], "rate_limit_scope")
 	})
 
 	t.Run("429 is warn with trusted client ip and limit", func(t *testing.T) {
 		buf := captureDefaultLogger(t)
-		limiter := ratelimiter.New(&config.Config{
-			RateLimiter: config.RateLimiterConfig{
-				Limit:                  0,
-				MaxBurst:               0,
-				CleanupIntervalSeconds: 3600,
-				IPIdleLifetimeSeconds:  3600,
-			},
-		})
+		limiter := &staticLimiter{decision: ratelimiter.Decision{
+			Allowed:    false,
+			Limit:      40,
+			Remaining:  0,
+			RetryAfter: 2 * time.Second,
+			Reset:      3 * time.Second,
+		}}
 
-		handler := Logger(LimitRate(limiter)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		handler := Logger(LimitIP(limiter, rule)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 		})))
 
@@ -388,15 +404,48 @@ func TestLimitRateDoesNotLogAllowedRequestsAndLogs429(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		handler.ServeHTTP(recorder, request)
 
+		require.Equal(t, http.StatusTooManyRequests, recorder.Code)
+		require.Equal(t, "2", recorder.Header().Get("Retry-After"))
+		require.Equal(t, "40", recorder.Header().Get("RateLimit-Limit"))
+		require.Equal(t, "0", recorder.Header().Get("RateLimit-Remaining"))
+		require.Equal(t, "3", recorder.Header().Get("RateLimit-Reset"))
+
 		entries := accessLogEntries(t, buf)
 		require.Len(t, entries, 1)
 
 		entry := entries[0]
 		require.Equal(t, "WARN", entry["level"])
 		require.Equal(t, "rate_limited", entry["error_kind"])
-		require.Equal(t, "192.0.2.10", entry["client_ip"])
+		require.Equal(t, "10.0.0.1", entry["client_ip"])
+		require.Equal(t, "ip", entry["rate_limit_scope"])
+		require.Equal(t, "read", entry["rate_limit_class"])
 		require.Equal(t, "unmatched", entry["route"])
-		require.Contains(t, entry, "limit")
+		require.Equal(t, 20.0, entry["limit"])
+	})
+
+	t.Run("store error fails open with warn log", func(t *testing.T) {
+		buf := captureDefaultLogger(t)
+		limiter := &staticLimiter{err: fmt.Errorf("redis is down")}
+
+		handler := Logger(LimitIP(limiter, rule)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})))
+
+		request := httptest.NewRequest(http.MethodGet, "/test", nil)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+
+		require.Equal(t, http.StatusNoContent, recorder.Code)
+		var storeErr map[string]any
+		for _, entry := range decodeLogEntries(t, buf) {
+			if entry["msg"] == "rate_limit_store_error" {
+				storeErr = entry
+			}
+		}
+		require.NotNil(t, storeErr)
+		require.Equal(t, "WARN", storeErr["level"])
+		require.Equal(t, "ip", storeErr["scope"])
+		require.Equal(t, "read", storeErr["class"])
 	})
 }
 

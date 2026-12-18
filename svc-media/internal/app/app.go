@@ -8,14 +8,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kkonst40/svc-media/internal/api/limit/ratelimiter"
 	mediaservice "github.com/kkonst40/svc-media/internal/service/media"
+	"github.com/redis/go-redis/v9"
 )
 
 type App struct {
 	server          *http.Server
 	metricsServer   *http.Server
-	rateLimiter     *ratelimiter.IPRateLimiter
+	redisClient     *redis.Client
 	mediaService    *mediaservice.Service
 	cleanupInterval time.Duration
 	db              *pgxpool.Pool
@@ -44,7 +44,9 @@ func (a *App) Shutdown(ctx context.Context) {
 		slog.Error("metrics_server_shutdown_failed", "error", err)
 	}
 
-	a.rateLimiter.Stop()
+	if err := a.redisClient.Close(); err != nil {
+		slog.Error("redis_close_failed", "error", err)
+	}
 	a.db.Close()
 }
 

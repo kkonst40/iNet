@@ -43,11 +43,17 @@ type KafkaConfig struct {
 	Port string
 }
 
+type RateLimitRuleConfig struct {
+	RPS   int
+	Burst int
+}
+
 type RateLimiterConfig struct {
-	Limit                  int
-	MaxBurst               int
-	CleanupIntervalSeconds int
-	IPIdleLifetimeSeconds  int
+	Read           RateLimitRuleConfig
+	Write          RateLimitRuleConfig
+	Content        RateLimitRuleConfig
+	Heavy          RateLimitRuleConfig
+	RedisKeyPrefix string
 }
 
 type Config struct {
@@ -62,7 +68,7 @@ type Config struct {
 	RequestTimeoutSeconds int
 	MaxRequestBodyBytes   int64
 	UserInfoCacheTTLHours int
-	WSConnsPerIP          int
+	WSConnsPerUser        int
 	WSTicketTTLSeconds    int
 	WSEventChannel        string
 	JWT                   JWTConfig
@@ -160,7 +166,7 @@ func Load() (*Config, error) {
 		RequestTimeoutSeconds: getEnvInt("REQUEST_TIMEOUT"),
 		MaxRequestBodyBytes:   getOptionalEnvInt64("MAX_REQUEST_BODY_BYTES", DefaultMaxRequestBodyBytes),
 		UserInfoCacheTTLHours: getEnvInt("LOGIN_CACHE_TTL"),
-		WSConnsPerIP:          getEnvInt("WSCONNS_PER_IP"),
+		WSConnsPerUser:        getOptionalEnvInt("WSCONNS_PER_USER", 10),
 		WSTicketTTLSeconds:    getOptionalEnvInt("WS_TICKET_TTL_SECONDS", 30),
 		WSEventChannel:        getOptionalEnvString("WS_EVENT_CHANNEL", DefaultWSEventChannel),
 		JWT: JWTConfig{
@@ -186,10 +192,23 @@ func Load() (*Config, error) {
 			Port: getEnvString("KAFKA_PORT"),
 		},
 		RateLimiter: RateLimiterConfig{
-			Limit:                  getEnvInt("IP_RATE_LIMIT"),
-			MaxBurst:               getEnvInt("IP_RATE_MAX_BURST"),
-			CleanupIntervalSeconds: getEnvInt("IP_RATE_CLEANUP_INTERVAL"),
-			IPIdleLifetimeSeconds:  getEnvInt("IP_RATE_IDLE_LIFETIME"),
+			Read: RateLimitRuleConfig{
+				RPS:   getOptionalEnvInt("RATE_LIMIT_READ_RPS", 20),
+				Burst: getOptionalEnvInt("RATE_LIMIT_READ_BURST", 40),
+			},
+			Write: RateLimitRuleConfig{
+				RPS:   getOptionalEnvInt("RATE_LIMIT_WRITE_RPS", 2),
+				Burst: getOptionalEnvInt("RATE_LIMIT_WRITE_BURST", 10),
+			},
+			Content: RateLimitRuleConfig{
+				RPS:   getOptionalEnvInt("RATE_LIMIT_CONTENT_RPS", 1),
+				Burst: getOptionalEnvInt("RATE_LIMIT_CONTENT_BURST", 5),
+			},
+			Heavy: RateLimitRuleConfig{
+				RPS:   getOptionalEnvInt("RATE_LIMIT_HEAVY_RPS", 1),
+				Burst: getOptionalEnvInt("RATE_LIMIT_HEAVY_BURST", 12),
+			},
+			RedisKeyPrefix: getOptionalEnvString("RATE_LIMIT_REDIS_KEY_PREFIX", "ratelimit:svc-chat:"),
 		},
 	}
 	if errMissing != nil {
@@ -215,6 +234,37 @@ func Load() (*Config, error) {
 
 	if cfg.MediaTimeoutSeconds <= 0 {
 		errInvalidValue := fmt.Errorf("MEDIA_TIMEOUT must be greater than zero")
+		if errResult == nil {
+			errResult = errInvalidValue
+		} else {
+			errResult = fmt.Errorf("%w; %w", errResult, errInvalidValue)
+		}
+	}
+
+	validateRule := func(name string, rule RateLimitRuleConfig) {
+		if rule.RPS <= 0 || rule.Burst <= 0 {
+			errInvalidValue := fmt.Errorf("RATE_LIMIT_%s_RPS and RATE_LIMIT_%s_BURST must be greater than zero", name, name)
+			if errResult == nil {
+				errResult = errInvalidValue
+			} else {
+				errResult = fmt.Errorf("%w; %w", errResult, errInvalidValue)
+			}
+		}
+	}
+	validateRule("READ", cfg.RateLimiter.Read)
+	validateRule("WRITE", cfg.RateLimiter.Write)
+	validateRule("CONTENT", cfg.RateLimiter.Content)
+	validateRule("HEAVY", cfg.RateLimiter.Heavy)
+	if cfg.WSConnsPerUser <= 0 {
+		errInvalidValue := fmt.Errorf("WSCONNS_PER_USER must be greater than zero")
+		if errResult == nil {
+			errResult = errInvalidValue
+		} else {
+			errResult = fmt.Errorf("%w; %w", errResult, errInvalidValue)
+		}
+	}
+	if cfg.RateLimiter.RedisKeyPrefix == "" {
+		errInvalidValue := fmt.Errorf("RATE_LIMIT_REDIS_KEY_PREFIX must not be empty")
 		if errResult == nil {
 			errResult = errInvalidValue
 		} else {

@@ -55,6 +55,29 @@ type KafkaConfig struct {
 	Port string
 }
 
+type RateLimitRuleConfig struct {
+	RPS   int
+	Burst int
+}
+
+type AuthRateLimitConfig struct {
+	LoginIPPerMinute    int
+	LoginIPBurst        int
+	LoginKeyPerMinute   int
+	LoginKeyBurst       int
+	RegisterIPPerMinute int
+	RegisterIPBurst     int
+	RefreshIPPerMinute  int
+	RefreshIPBurst      int
+}
+
+type RateLimiterConfig struct {
+	Read           RateLimitRuleConfig
+	Write          RateLimitRuleConfig
+	Auth           AuthRateLimitConfig
+	RedisKeyPrefix string
+}
+
 type OutboxConfig struct {
 	PollIntervalMillis int
 	BatchSize          int
@@ -80,6 +103,7 @@ type Config struct {
 	Refresh     RefreshConfig
 	Redis       RedisConfig
 	Kafka       KafkaConfig
+	RateLimiter RateLimiterConfig
 	Outbox      OutboxConfig
 	Cred        CredConfig
 }
@@ -196,6 +220,27 @@ func Load() (*Config, error) {
 			Host: getEnvString("KAFKA_HOST"),
 			Port: getEnvString("KAFKA_PORT"),
 		},
+		RateLimiter: RateLimiterConfig{
+			Read: RateLimitRuleConfig{
+				RPS:   getEnvIntOrDefault("RATE_LIMIT_READ_RPS", 20),
+				Burst: getEnvIntOrDefault("RATE_LIMIT_READ_BURST", 40),
+			},
+			Write: RateLimitRuleConfig{
+				RPS:   getEnvIntOrDefault("RATE_LIMIT_WRITE_RPS", 2),
+				Burst: getEnvIntOrDefault("RATE_LIMIT_WRITE_BURST", 10),
+			},
+			Auth: AuthRateLimitConfig{
+				LoginIPPerMinute:    getEnvIntOrDefault("RATE_LIMIT_AUTH_LOGIN_IP_PER_MINUTE", 60),
+				LoginIPBurst:        getEnvIntOrDefault("RATE_LIMIT_AUTH_LOGIN_IP_BURST", 20),
+				LoginKeyPerMinute:   getEnvIntOrDefault("RATE_LIMIT_AUTH_LOGIN_KEY_PER_MINUTE", 5),
+				LoginKeyBurst:       getEnvIntOrDefault("RATE_LIMIT_AUTH_LOGIN_KEY_BURST", 3),
+				RegisterIPPerMinute: getEnvIntOrDefault("RATE_LIMIT_AUTH_REGISTER_IP_PER_MINUTE", 20),
+				RegisterIPBurst:     getEnvIntOrDefault("RATE_LIMIT_AUTH_REGISTER_IP_BURST", 5),
+				RefreshIPPerMinute:  getEnvIntOrDefault("RATE_LIMIT_AUTH_REFRESH_IP_PER_MINUTE", 120),
+				RefreshIPBurst:      getEnvIntOrDefault("RATE_LIMIT_AUTH_REFRESH_IP_BURST", 30),
+			},
+			RedisKeyPrefix: getEnvStringOrDefault("RATE_LIMIT_REDIS_KEY_PREFIX", "ratelimit:svc-sso:"),
+		},
 		Outbox: OutboxConfig{
 			PollIntervalMillis: getEnvIntOrDefault("OUTBOX_POLL_INTERVAL_MS", 200),
 			BatchSize:          getEnvIntOrDefault("OUTBOX_BATCH_SIZE", 100),
@@ -219,6 +264,37 @@ func Load() (*Config, error) {
 			errResult = errNotInt
 		} else {
 			errResult = fmt.Errorf("%w; %w", errResult, errNotInt)
+		}
+	}
+
+	validatePositive := func(name string, value int) {
+		if value <= 0 {
+			invalid := fmt.Errorf("%s must be greater than zero", name)
+			if errResult == nil {
+				errResult = invalid
+			} else {
+				errResult = fmt.Errorf("%w; %w", errResult, invalid)
+			}
+		}
+	}
+	validatePositive("RATE_LIMIT_READ_RPS", cfg.RateLimiter.Read.RPS)
+	validatePositive("RATE_LIMIT_READ_BURST", cfg.RateLimiter.Read.Burst)
+	validatePositive("RATE_LIMIT_WRITE_RPS", cfg.RateLimiter.Write.RPS)
+	validatePositive("RATE_LIMIT_WRITE_BURST", cfg.RateLimiter.Write.Burst)
+	validatePositive("RATE_LIMIT_AUTH_LOGIN_IP_PER_MINUTE", cfg.RateLimiter.Auth.LoginIPPerMinute)
+	validatePositive("RATE_LIMIT_AUTH_LOGIN_IP_BURST", cfg.RateLimiter.Auth.LoginIPBurst)
+	validatePositive("RATE_LIMIT_AUTH_LOGIN_KEY_PER_MINUTE", cfg.RateLimiter.Auth.LoginKeyPerMinute)
+	validatePositive("RATE_LIMIT_AUTH_LOGIN_KEY_BURST", cfg.RateLimiter.Auth.LoginKeyBurst)
+	validatePositive("RATE_LIMIT_AUTH_REGISTER_IP_PER_MINUTE", cfg.RateLimiter.Auth.RegisterIPPerMinute)
+	validatePositive("RATE_LIMIT_AUTH_REGISTER_IP_BURST", cfg.RateLimiter.Auth.RegisterIPBurst)
+	validatePositive("RATE_LIMIT_AUTH_REFRESH_IP_PER_MINUTE", cfg.RateLimiter.Auth.RefreshIPPerMinute)
+	validatePositive("RATE_LIMIT_AUTH_REFRESH_IP_BURST", cfg.RateLimiter.Auth.RefreshIPBurst)
+	if cfg.RateLimiter.RedisKeyPrefix == "" {
+		invalid := fmt.Errorf("RATE_LIMIT_REDIS_KEY_PREFIX must not be empty")
+		if errResult == nil {
+			errResult = invalid
+		} else {
+			errResult = fmt.Errorf("%w; %w", errResult, invalid)
 		}
 	}
 

@@ -4,7 +4,7 @@
 
 ## Проект
 
-iNet — социальная сеть: пять независимых Go-сервисов, веб-клиент и инфраструктура, запускаемые через Docker Compose.
+iNet — социальная сеть: пять независимых Go-сервисов, веб-клиент и инфраструктура. Docker Compose используется только для локальной разработки и нагрузочных прогонов; прод и препрод разворачиваются в Kubernetes.
 
 | Каталог | Ответственность | Документация |
 | --- | --- | --- |
@@ -14,23 +14,30 @@ iNet — социальная сеть: пять независимых Go-се�
 | `svc-chat/` | Личные и групповые чаты, сообщения, вложения, WebSocket | [AGENTS.md](svc-chat/AGENTS.md), [README.md](svc-chat/README.md) |
 | `svc-media/` | Загрузка и обработка фото постов и вложений чата (S3/MinIO) | [AGENTS.md](svc-media/AGENTS.md), [README.md](svc-media/README.md) |
 | `pages/` | HTML/JS-клиент и `nginx.conf` (проксирование `/api/*`, `/ws`, `/media/`) | — |
-| `docs/` | Общие контракты: [logging.md](docs/logging.md), [metrics.md](docs/metrics.md), [user-events.md](docs/user-events.md), [profile-events.md](docs/profile-events.md) | — |
+| `load/` | Нагрузочные k6-сценарии: seed-пул, средняя (`average.js`) и максимальная (`stress.js`) нагрузка, отчёты и метрики для Grafana | [README.md](load/README.md) |
+| `docs/` | Общие контракты: [logging.md](docs/logging.md), [metrics.md](docs/metrics.md), [rate-limiting.md](docs/rate-limiting.md), [user-events.md](docs/user-events.md), [profile-events.md](docs/profile-events.md) | — |
 | `kafka/`, `prometheus/`, `grafana/`, `alertmanager/` | Топики, метрики/алерты, дашборды | — |
-| `docker-compose.yaml`, `docker-compose.dev.yaml`, `Makefile` | Запуск стека и служебные команды | [README.md](README.md) |
+| `docker-compose.yaml`, `docker-compose.loadtest.yaml`, `Makefile` | Локальный стек, локальный loadtest-override лимитов и служебные команды | [README.md](README.md) |
 
 ## Команды
 
 Из корня репозитория:
 
 ```bash
-make up                # обычный запуск (наружу только nginx:80)
-make up-dev            # dev-стек, порты сервисов только на 127.0.0.1
-make down              # остановить обычный стек (для dev: make down-dev)
+make up                # локальный стек (nginx:80, порты сервисов только на 127.0.0.1)
+make down              # остановить локальный стек (volumes сохраняются)
+make down-v            # остановить и удалить volumes локального стека
 make migrate           # все сервисы; или make migrate-sso / -chat / -feed / -profile / -media
 make test-integration  # интеграционные тесты всех сервисов (нужен Docker)
 make lint              # golangci-lint во всех сервисах
 make check-alerts      # проверка конфигов Prometheus/Alertmanager
 make reload-nginx      # после правки pages/nginx.conf
+make load-stack-up     # изолированный load-стек i-load (локальный стек стоп без -v) + миграции
+make load-seed         # пул пользователей/постов/чатов для k6 (нужен после load-stack-up)
+make load-smoke        # быстрая проверка, затем load-average / load-stress
+make load-stack-down   # удалить load-стек и volumes i-load_* (локальные данные целы)
+make load-up           # альтернатива: прогон на текущем локальном стеке (лимиты)
+make load-restore      # вернуть штатные лимиты локального стека
 ```
 
 Перед первым запуском скопируй `.env.example` → `.env` в корне и в каждом сервисе, см. [README.md](README.md). `.env` не коммитить.
@@ -53,8 +60,9 @@ go run ./cmd/server
 - CI (`.github/workflows/ci.yml`) в каждом сервисе проверяет `gofmt`, `go vet ./...`, `go test -race -count=1 -shuffle=on ./...`, `golangci-lint run` (`.golangci.yml`: стандартные линтеры + `errorlint`, `nilerr`, `sqlclosecheck`) и интеграционные тесты с `-tags=integration`. Перед завершением задачи прогони эти проверки в затронутых сервисах.
 - JWT: HS256, общие `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, claims `id`, `userName`, `sid`, `iss`, `aud`, `exp`; каждый сервис проверяет токен локально.
 - Kafka: контракты событий — в [docs/user-events.md](docs/user-events.md) и [docs/profile-events.md](docs/profile-events.md); топики объявлены в `kafka/topics.txt`. Изменение контракта требует синхронного обновления продюсера, всех потребителей и документа. У каждого потребителя своя consumer group; доставка at-least-once, потребители должны быть идемпотентны.
-- HTTP-сервисы слушают `8080`, gRPC — `50051` внутри Docker-сети; наружу в основном compose опубликован только nginx (`80`), в dev-конфиге порты проброшены только на `127.0.0.1`. Внутренние ручки (например, `/internal/...` в `svc-media`) не должны попадать в публичный nginx.
+- HTTP-сервисы слушают `8080`, gRPC — `50051` внутри Docker-сети; в локальном `docker-compose.yaml` наружу (на `127.0.0.1`) проброшены порты сервисов и мониторинга, nginx доступен на `80`. Внутренние ручки (например, `/internal/...` в `svc-media`) не должны попадать в публичный nginx. `docker-compose.yaml` и `docker-compose.loadtest.yaml` — только локальные; для prod/preprod используется Kubernetes.
 - Наблюдаемость: только `log/slog` и `audit.Success` для успешных бизнес-действий; стандартный `log` и `fmt.Print*` в runtime-коде не использовать. Не логируй пароли, токены, тела запросов/ответов, тексты сообщений и персональные данные. Метрики — отдельный HTTP-сервер `METRICS_PORT` с `/metrics` (см. [docs/logging.md](docs/logging.md), [docs/metrics.md](docs/metrics.md)).
+- Нагрузочные сценарии — в `load/` (k6, без Node.js); модель нагрузки — «1 VU = 1 уникальный пользователь из seed-пула» (`SEED_USERS=300` по умолчанию покрывает `MAX_VUS=300`), per-user лимиты в прогонах остаются штатными. Локальный override `docker-compose.loadtest.yaml` поднимает только IP-зависимые auth-лимиты `svc-sso` (`auth_login_ip`/`auth_register_ip`/`auth_refresh_ip`), так как все локальные k6-запросы идут с одного IP. Рекомендуемый путь — изолированный проект `i-load` (`make load-stack-up`/`load-stack-down`, свои volumes `i-load_*`, удаляются `down -v` без затрагивания локальных данных); альтернатива — прогон на текущем локальном стеке через `load-up`/`load-restore`. k6 пишет метрики в Prometheus через remote write (`--web.enable-remote-write-receiver` в compose) и дашборд `inet-loadtest`; три независимых запуска: `smoke`, `average`, `stress`.
 - Миграции: только новый нумерованный файл в `svc-*/migrations/` (встроены через `migrations/embed.go`); уже применённые миграции не редактировать.
 - Секреты, токены и `.env` в репозиторий не коммитить.
 

@@ -131,7 +131,7 @@ Middleware `Logger` ставится внешним слоем стека middle
 | `user_id` | если запрос аутентифицирован |
 | `error_kind` | если ошибка классифицирована обработчиком/middleware |
 | `error`, `error_type` | только для ответов `5xx` |
-| `client_ip`, `limit` | если сработал rate-limit |
+| `rate_limit_scope`, `rate_limit_class`, `client_ip`, `limit` | если сработал rate-limit (`client_ip` — реальный IP клиента, `limit` — rate правила в rps) |
 
 Уровень access-log: `ERROR` для `5xx`, `WARN` для `429`, в остальных случаях
 `INFO`. Тела запросов и ответов, query string и заголовки (включая

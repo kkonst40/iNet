@@ -1,5 +1,8 @@
-# Основной compose: наружу публикуется только nginx (порт 80).
-# Для локальной отладки с портами сервисов используйте docker-compose.dev.yaml.
+# Локальный compose для разработки: порты сервисов опубликованы только на
+# 127.0.0.1, nginx доступен на порту 80. Запуск: make up.
+# Prometheus UI: 127.0.0.1:9090, Alertmanager UI: 127.0.0.1:9093,
+# Grafana: 127.0.0.1:3000, метрики сервисов: 127.0.0.1:9101-9105 (/metrics).
+# Для прода/препроода используется Kubernetes; этот файл — только для локальной разработки.
 services:
   nginx:
     container_name: nginx
@@ -26,6 +29,8 @@ services:
   kafka:
     container_name: kafka
     image: apache/kafka:latest
+    ports:
+      - "127.0.0.1:9092:9092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -66,6 +71,8 @@ services:
   kafka-ui:
     container_name: kafka-ui
     image: provectuslabs/kafka-ui:latest
+    ports:
+      - "127.0.0.1:9000:8080"
     environment:
       KAFKA_CLUSTERS_0_NAME: local-cluster
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
@@ -76,10 +83,14 @@ services:
     container_name: prometheus
     image: prom/prometheus:v3.5.0
     restart: always
+    ports:
+      - "127.0.0.1:9090:9090"
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
       - "--storage.tsdb.retention.time=15d"
+      # Принимает метрики нагрузочных прогонов k6 (load/README.md).
+      - "--web.enable-remote-write-receiver"
     volumes:
       - ./prometheus:/etc/prometheus:ro
       - prometheus_data:/prometheus
@@ -88,6 +99,8 @@ services:
     container_name: alertmanager
     image: prom/alertmanager:v0.35.1
     restart: always
+    ports:
+      - "127.0.0.1:9093:9093"
     entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
     environment:
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-000000000:replace_me}"
@@ -102,6 +115,8 @@ services:
     container_name: grafana
     image: grafana/grafana:13.3.3
     restart: always
+    ports:
+      - "127.0.0.1:3000:3000"
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change_me_grafana_admin}
@@ -123,6 +138,8 @@ services:
     restart: always
     env_file:
       - ./svc-sso/.env
+    ports:
+      - "127.0.0.1:5433:5432"
     volumes:
       - sso_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -139,6 +156,8 @@ services:
       "redis-server",
       "--maxmemory", "256mb"
     ]
+    ports:
+      - "127.0.0.1:6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -177,6 +196,10 @@ services:
     env_file:
       - ./svc-sso/.env
       - .env
+    ports:
+      - "127.0.0.1:8081:8080"
+      - "127.0.0.1:50051:50051"
+      - "127.0.0.1:9101:9090"
 
   chat-db:
     container_name: chat-db
@@ -184,6 +207,8 @@ services:
     restart: always
     env_file:
       - ./svc-chat/.env
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - chat_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -216,6 +241,8 @@ services:
       "--maxmemory", "512mb",
       "--maxmemory-policy", "allkeys-lru"
     ]
+    ports:
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -243,6 +270,9 @@ services:
     env_file:
       - ./svc-chat/.env
       - .env
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9102:9090"
 
   feed-db:
     container_name: feed-db
@@ -250,6 +280,8 @@ services:
     restart: always
     env_file:
       - ./svc-feed/.env
+    ports:
+      - "127.0.0.1:5434:5432"
     volumes:
       - feed_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -282,6 +314,8 @@ services:
       "--maxmemory", "256mb",
       "--maxmemory-policy", "allkeys-lru"
     ]
+    ports:
+      - "127.0.0.1:6381:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -309,6 +343,9 @@ services:
     env_file:
       - ./svc-feed/.env
       - .env
+    ports:
+      - "127.0.0.1:8082:8080"
+      - "127.0.0.1:9103:9090"
 
   profile-app:
     container_name: profile-app
@@ -320,6 +357,8 @@ services:
     depends_on:
       profile-db:
         condition: service_healthy
+      profile-redis:
+        condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
       minio:
@@ -329,6 +368,27 @@ services:
     env_file:
       - ./svc-profile/.env
       - .env
+    ports:
+      - "127.0.0.1:8083:8080"
+      - "127.0.0.1:50052:50051"
+      - "127.0.0.1:9104:9090"
+
+  profile-redis:
+    container_name: profile-redis
+    image: redis:8
+    restart: always
+    command: [
+      "redis-server",
+      "--maxmemory", "128mb",
+      "--maxmemory-policy", "allkeys-lru"
+    ]
+    ports:
+      - "127.0.0.1:6382:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   profile-db:
     container_name: profile-db
@@ -336,6 +396,8 @@ services:
     restart: always
     env_file:
       - ./svc-profile/.env
+    ports:
+      - "127.0.0.1:5435:5432"
     volumes:
       - profile_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -368,6 +430,9 @@ services:
     restart: always
     env_file:
       - ./svc-profile/.env
+    ports:
+      - "127.0.0.1:9002:9000"
+      - "127.0.0.1:9003:9001"
     volumes:
       - minio_data:/bitnami/minio/data
     healthcheck:
@@ -383,10 +448,29 @@ services:
     restart: always
     env_file:
       - ./svc-media/.env
+    ports:
+      - "127.0.0.1:5436:5432"
     volumes:
       - media_pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  media-redis:
+    container_name: media-redis
+    image: redis:8
+    restart: always
+    command: [
+      "redis-server",
+      "--maxmemory", "128mb",
+      "--maxmemory-policy", "allkeys-lru"
+    ]
+    ports:
+      - "127.0.0.1:6383:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -416,11 +500,16 @@ services:
     depends_on:
       media-db:
         condition: service_healthy
+      media-redis:
+        condition: service_healthy
       minio:
         condition: service_healthy
     env_file:
       - ./svc-media/.env
       - .env
+    ports:
+      - "127.0.0.1:8084:8080"
+      - "127.0.0.1:9105:9090"
 
 volumes:
   sso_pgdata:

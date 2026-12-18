@@ -120,6 +120,12 @@ const (
 	routerAudience = "router-audience"
 )
 
+type allowAllLimiter struct{}
+
+func (allowAllLimiter) Allow(context.Context, string, string, ratelimiter.Rule) (ratelimiter.Decision, error) {
+	return ratelimiter.Decision{Allowed: true, Limit: 1000, Remaining: 999}, nil
+}
+
 func newTestRouter(t *testing.T) (http.Handler, string) {
 	t.Helper()
 
@@ -131,15 +137,14 @@ func newTestRouter(t *testing.T) (http.Handler, string) {
 			Audience:  routerAudience,
 		},
 		RateLimiter: config.RateLimiterConfig{
-			Limit:                  1000,
-			MaxBurst:               1000,
-			CleanupIntervalSeconds: 3600,
-			IPIdleLifetimeSeconds:  3600,
+			Read:    config.RateLimitRuleConfig{RPS: 1000, Burst: 1000},
+			Write:   config.RateLimitRuleConfig{RPS: 1000, Burst: 1000},
+			Content: config.RateLimitRuleConfig{RPS: 1000, Burst: 1000},
+			Heavy:   config.RateLimitRuleConfig{RPS: 1000, Burst: 1000},
 		},
 	}
 
-	limiter := ratelimiter.New(cfg)
-	t.Cleanup(limiter.Stop)
+	limiter := allowAllLimiter{}
 
 	validator := apihandler.NewValidator()
 	chatHandler := chathandler.New(routerChatService{}, validator)

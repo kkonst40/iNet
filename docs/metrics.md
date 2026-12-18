@@ -5,7 +5,7 @@
 поднимает отдельный HTTP-сервер метрик на порту `METRICS_PORT` (по умолчанию
 `9090`) и отдаёт их по пути `/metrics`. Основной HTTP-порт, nginx и middleware
 аутентификации/rate-limit/access-log метрики не обслуживают: `/metrics`
-доступен только внутри Docker-сети (в dev-окружении — на `127.0.0.1`).
+доступен только внутри Docker-сети (в локальном `docker-compose.yaml` — на `127.0.0.1`).
 
 В каждом сервисе есть пакет `internal/observability/metrics`:
 
@@ -22,7 +22,7 @@
 | --- | --- |
 | `METRICS_PORT` | порт сервера метрик внутри контейнера/процесса, по умолчанию `9090` |
 
-В `docker-compose.dev.yaml` метрики сервисов и UI Prometheus опубликованы
+В локальном `docker-compose.yaml` метрики сервисов и UI Prometheus опубликованы
 только на `127.0.0.1`:
 
 | Сервис | Порт метрик на хосте | URL |
@@ -36,8 +36,10 @@
 | Alertmanager UI | `9093` | `http://127.0.0.1:9093` |
 | Grafana UI | `3000` | `http://127.0.0.1:3000` |
 
-В основном `docker-compose.yaml` наружу публикуется только nginx; Prometheus,
-Alertmanager и Grafana работают внутри Docker-сети без проброса портов.
+Prometheus в `docker-compose.yaml` запускается с
+`--web.enable-remote-write-receiver`, чтобы принимать метрики нагрузочных
+прогонов k6 (см. [`load/README.md`](../load/README.md)). В prod/preprod
+( Kubernetes) порты и ingress настраиваются отдельно.
 Конфигурация scrape-целей лежит в
 [`prometheus/prometheus.yml`](../prometheus/prometheus.yml): задания
 `svc-sso`, `svc-chat`, `svc-feed`, `svc-profile`, `svc-media` и `prometheus`,
@@ -102,7 +104,19 @@ query string и идентификаторы в метки не попадают
 `profile.ProfileService/GetUsersByIDs`), `target` — имя зависимости (`sso`,
 `profile`), `code` — канонический gRPC-код (`OK`, `NotFound`, ...).
 
-### Redis (`svc-sso`, `svc-chat`, `svc-feed`)
+### Rate limiting (все сервисы)
+
+- `rate_limit_rejected_total{scope, class}` — counter отказов `429`
+  (`scope`: `user`, `ip`, `auth_login`; `class`: `read`, `write`, `content`,
+  `heavy`, `public_read`, `auth_login_ip`, `auth_login_key`,
+  `auth_register_ip`, `auth_refresh_ip`);
+- `rate_limit_store_errors_total{store, operation}` — counter ошибок
+  хранилища лимитера (`store="redis"`, `operation="allow"`); при ошибке
+  запрос пропускается (fail-open) и пишется warn `rate_limit_store_error`.
+
+Подробнее контракт и классы — в [`rate-limiting.md`](rate-limiting.md).
+
+### Redis (`svc-sso`, `svc-chat`, `svc-feed`, `svc-profile`, `svc-media`)
 
 Хук `go-redis` (`NewRedisHook`) инструментирует одиночные команды и пайплайны;
 `redis.Nil` ошибкой не считается:
@@ -237,10 +251,7 @@ query string и идентификаторы в метки не попадают
 
 ### Доступ и учётные данные
 
-- В dev-окружении (`make up-dev`): `http://127.0.0.1:3000`.
-- В основном `docker-compose.yaml`: сервис `grafana` доступен только изнутри
-  Docker-сети (`http://grafana:3000`), как и Prometheus; для локального входа
-  можно временно пробросить порт или воспользоваться туннелем.
+- В локальном стеке (`make up`): `http://127.0.0.1:3000`.
 - Логин и пароль администратора задаются в корневом `.env` переменными
   `GRAFANA_ADMIN_USER` и `GRAFANA_ADMIN_PASSWORD`. В `.env.example` значения
   по умолчанию: `admin` / `change_me_grafana_admin`. Если переменные не заданы,
@@ -266,17 +277,19 @@ query string и идентификаторы в метки не попадают
   в `/var/lib/grafana/dashboards:ro`.
 
 Дашборды редактируются как JSON в репозитории; Grafana подхватывает изменения
-в течение 30 секунд или после `docker compose restart grafana` (в dev —
-`docker compose -f docker-compose.dev.yaml restart grafana`). Стартовая
+в течение 30 секунд или после `docker compose restart grafana`. Стартовая
 страница — `inet-overview.json`.
 
 ### Дашборды
 
-Во всех дашбордах есть переменная `Service` (`$service`): мультивыбор из
+В дашбордах сервисов (`inet-overview`, `inet-dependencies`, `inet-chat`,
+`inet-media`) есть переменная `Service` (`$service`): мультивыбор из
 `label_values(build_info, service)` со значением `All` по умолчанию
 (`svc-sso|svc-chat|svc-feed|svc-profile|svc-media`). Панели фильтруются по
 `job=~"$service"`; панели, для которых у выбранных сервисов нет метрик,
-остаются пустыми.
+остаются пустыми. В `inet-loadtest` вместо неё переменная `Load profile`
+(`load_profile`: `smoke`, `average`, `stress`) — метрики k6 приходят через
+remote write с префиксом `k6_`.
 
 | UID | Название | Содержимое |
 | --- | --- | --- |
@@ -284,6 +297,7 @@ query string и идентификаторы в метки не попадают
 | `inet-dependencies` | iNet Dependencies & Queues | PostgreSQL `pgxpool_*`, Redis, Kafka, outbox и его лаг, S3/MinIO, кэш `user_info`, HTTP-зависимость от `svc-media` |
 | `inet-chat` | iNet Chat & WebSocket | Активные WebSocket-соединения и события, публикация/получение через Redis Pub/Sub, медленные клиенты, сообщения, HTTP-маршруты чатов |
 | `inet-media` | iNet Media & Profile | Загрузки и ошибки медиа, размеры файлов, очередь и обработка изображений, очистка медиа, обновления профиля и генерация аватаров |
+| `inet-loadtest` | iNet Load Test (k6) | Нагрузочные прогоны k6: VU, RPS и p95 по сервисам/действиям, пользовательские операции, созданные сущности, WebSocket-доставка и ошибки |
 
 Правила алертов оцениваются в Prometheus, а не в Grafana; Grafana только
 отображает состояние Alertmanager через datasource `Alertmanager`.
@@ -328,8 +342,6 @@ Go-сервисов для алертов не меняется — исполь
    окружения:
 
    ```bash
-   docker compose -f docker-compose.dev.yaml up -d --force-recreate alertmanager
-   # или для основного compose:
    docker compose up -d --force-recreate alertmanager
    ```
 
@@ -392,14 +404,14 @@ Go-сервисов для алертов не меняется — исполь
 - После изменения `prometheus/rules/*.yml` или `prometheus/prometheus.yml`
   перезапустите Prometheus (`docker compose ... restart prometheus`), после
   изменения `alertmanager/alertmanager.yml` или шаблонов — Alertmanager.
-- В dev-окружении:
+- В локальном стеке:
   - `http://127.0.0.1:9090/alerts` и `/api/v1/rules` — состояние правил в
     Prometheus;
   - `http://127.0.0.1:9093` — Alertmanager UI (активные алерты, silences);
   - `http://127.0.0.1:3000/alerting/list` — Grafana Alerting с datasource
     `Alertmanager`.
 - Быстрая проверка срабатывания: остановить сервис, например
-  `docker compose -f docker-compose.dev.yaml stop media-app`, через 1–2 минуты
+  `docker compose stop media-app`, через 1–2 минуты
   `ServiceDown{job="svc-media"}` должен перейти в firing (и прийти в Telegram,
   если настроены токен и chat id), после `start media-app` — в resolved.
 - Ручная отправка тестового алерта в Alertmanager:
@@ -412,7 +424,7 @@ Go-сервисов для алертов не меняется — исполь
 
 ## Проверка
 
-В dev-окружении (`make up-dev`):
+В локальном стеке (`make up`):
 
 ```bash
 curl http://127.0.0.1:9101/metrics   # svc-sso
@@ -424,7 +436,5 @@ curl -u admin:change_me_grafana_admin 'http://127.0.0.1:3000/api/search?type=das
 make check-alerts                          # promtool + amtool
 ```
 
-В обычном `docker compose` порты не проброшены: UI Prometheus, Alertmanager и
-Grafana доступны только изнутри Docker-сети (например, через
-`docker compose exec prometheus wget -qO- http://localhost:9090/-/ready` или
-временный проброс порта).
+Для проверки изнутри Docker-сети без публикации портов можно использовать
+`docker compose exec prometheus wget -qO- http://localhost:9090/-/ready`.

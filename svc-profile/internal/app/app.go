@@ -9,9 +9,9 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kkonst40/svc-profile/internal/api/limit/ratelimiter"
 	"github.com/kkonst40/svc-profile/internal/service/eventbus"
 	outboxservice "github.com/kkonst40/svc-profile/internal/service/outbox"
+	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 )
 
@@ -27,7 +27,7 @@ type App struct {
 	outboxCtx        context.Context
 	outboxCancel     context.CancelFunc
 	outboxDone       chan struct{}
-	rateLimiter      *ratelimiter.IPRateLimiter
+	redisClient      *redis.Client
 	grpcConn         *grpc.ClientConn
 	db               *pgxpool.Pool
 }
@@ -131,7 +131,9 @@ func (a *App) Shutdown(ctx context.Context) {
 		}
 	}
 
-	a.rateLimiter.Stop()
+	if err := a.redisClient.Close(); err != nil {
+		slog.Error("redis_close_failed", "error", err)
+	}
 
 	if err := a.grpcConn.Close(); err != nil {
 		slog.Error("grpc_connection_close_failed", "error", err)

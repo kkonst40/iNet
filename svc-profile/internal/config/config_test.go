@@ -6,29 +6,25 @@ import (
 
 func TestLoadUsesDefaults(t *testing.T) {
 	required := map[string]string{
-		"ENV":                      "dev",
-		"PORT":                     "8080",
-		"GRPC_PORT":                "50051",
-		"SSO_URL":                  "sso-app:50051",
-		"REQUEST_TIMEOUT":          "5",
-		"JWT_SECRET":               "secret",
-		"JWT_ISSUER":               "issoapi",
-		"JWT_AUDIENCE":             "iclient",
-		"DB_HOST":                  "profile-db",
-		"DB_PORT":                  "5432",
-		"POSTGRES_USER":            "user",
-		"POSTGRES_PASSWORD":        "password",
-		"POSTGRES_DB":              "db",
-		"KAFKA_HOST":               "kafka",
-		"KAFKA_PORT":               "29092",
-		"IP_RATE_LIMIT":            "5",
-		"IP_RATE_MAX_BURST":        "15",
-		"IP_RATE_CLEANUP_INTERVAL": "60",
-		"IP_RATE_IDLE_LIFETIME":    "180",
-		"S3_ENDPOINT":              "profile-minio:9000",
-		"S3_ACCESS_KEY":            "key",
-		"S3_SECRET_KEY":            "secret",
-		"S3_BUCKET":                "profile-media",
+		"ENV":               "dev",
+		"PORT":              "8080",
+		"GRPC_PORT":         "50051",
+		"SSO_URL":           "sso-app:50051",
+		"REQUEST_TIMEOUT":   "5",
+		"JWT_SECRET":        "secret",
+		"JWT_ISSUER":        "issoapi",
+		"JWT_AUDIENCE":      "iclient",
+		"DB_HOST":           "profile-db",
+		"DB_PORT":           "5432",
+		"POSTGRES_USER":     "user",
+		"POSTGRES_PASSWORD": "password",
+		"POSTGRES_DB":       "db",
+		"KAFKA_HOST":        "kafka",
+		"KAFKA_PORT":        "29092",
+		"S3_ENDPOINT":       "profile-minio:9000",
+		"S3_ACCESS_KEY":     "key",
+		"S3_SECRET_KEY":     "secret",
+		"S3_BUCKET":         "profile-media",
 	}
 
 	for key, value := range required {
@@ -85,5 +81,23 @@ func TestLoadUsesDefaults(t *testing.T) {
 	}
 	if cfg.S3.PublicBaseURL != "/media" {
 		t.Fatalf("S3.PublicBaseURL = %q, want /media", cfg.S3.PublicBaseURL)
+	}
+	if cfg.Redis.Host != "profile-redis" || cfg.Redis.Port != "6379" {
+		t.Fatalf("Redis = %+v, want profile-redis:6379", cfg.Redis)
+	}
+	if cfg.RateLimiter.Read.RPS != 20 || cfg.RateLimiter.Read.Burst != 40 {
+		t.Fatalf("Read rule = %+v, want 20/40", cfg.RateLimiter.Read)
+	}
+	if cfg.RateLimiter.Write.RPS != 2 || cfg.RateLimiter.Write.Burst != 10 {
+		t.Fatalf("Write rule = %+v, want 2/10", cfg.RateLimiter.Write)
+	}
+	if cfg.RateLimiter.Heavy.RPS != 1 || cfg.RateLimiter.Heavy.Burst != 12 {
+		t.Fatalf("Heavy rule = %+v, want 1/12", cfg.RateLimiter.Heavy)
+	}
+	if cfg.RateLimiter.PublicRead.RPS != 100 || cfg.RateLimiter.PublicRead.Burst != 200 {
+		t.Fatalf("PublicRead rule = %+v, want 100/200", cfg.RateLimiter.PublicRead)
+	}
+	if cfg.RateLimiter.RedisKeyPrefix != "ratelimit:svc-profile:" {
+		t.Fatalf("RedisKeyPrefix = %q", cfg.RateLimiter.RedisKeyPrefix)
 	}
 }

@@ -23,3 +23,9 @@ coverage.*
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# Load testing artifacts (load/README.md)
+load/data/*
+!load/data/.gitkeep
+load/results/*
+!load/results/.gitkeep

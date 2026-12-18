@@ -74,7 +74,7 @@ func New(cfg *config.Config) (*App, error) {
 		loginResolver       = login.NewResolver(profileClient, userInfoCache)
 		mediaClient         = media.NewClient(cfg.MediaURL, cfg.MediaInternalToken, time.Duration(cfg.MediaTimeoutSeconds)*time.Second)
 		tokenValidator      = auth.NewTokenValidator(cfg)
-		rateLimiter         = ratelimiter.New(cfg)
+		rateLimiter         = ratelimiter.NewRedis(redisClient, cfg.RateLimiter.RedisKeyPrefix)
 		subscriptionService = subscriptionservice.New(subscriptionRepository, loginResolver)
 		postService         = postservice.New(postRepository, loginResolver, mediaClient)
 		likeService         = likeservice.New(likeRepository)
@@ -122,7 +122,6 @@ func New(cfg *config.Config) (*App, error) {
 		metricsServer: metricsServer,
 		eventConsumer: eventConsumer,
 		consumerDone:  make(chan struct{}),
-		rateLimiter:   rateLimiter,
 		redisClient:   redisClient,
 		grpcConn:      conn,
 		db:            db,

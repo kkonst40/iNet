@@ -1,7 +1,6 @@
 package ws
 
 import (
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -53,15 +52,14 @@ var upgrader = websocket.Upgrader{
 func (h *Handler) HandleConnection(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	requesterID := auth.GetUserID(ctx)
-
 	clientIP := handler.GetRealIP(r)
 
-	if !h.connTracker.Acquire(clientIP) {
+	if !h.connTracker.Acquire(requesterID) {
 		metrics.IncChatWSConnection("limit_rejected")
-		handler.WriteError(ctx, w, fmt.Errorf("%w: from IP %s", errs.ErrTooManyOpenConnections, clientIP))
+		handler.WriteError(ctx, w, errs.ErrTooManyOpenConnections)
 		return
 	}
-	defer h.connTracker.Release(clientIP)
+	defer h.connTracker.Release(requesterID)
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {

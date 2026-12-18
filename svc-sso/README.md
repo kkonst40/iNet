@@ -22,7 +22,8 @@
 
 - Go 1.27;
 - PostgreSQL 17 (`sso-db`) — пользователи и outbox;
-- Redis 8 (`sso-redis`) — refresh-сессии и индексы устройств;
+- Redis 8 (`sso-redis`) — refresh-сессии, индексы устройств и rate limiting
+  (token bucket, ключи `ratelimit:svc-sso:*`);
 - Kafka — producer топика `user-events` через outbox-relay;
 - gRPC-сервер `UserService` для внутренних сервисов;
 - JWT HS256 с общими `JWT_SECRET`, `JWT_ISSUER` и `JWT_AUDIENCE`;
@@ -201,6 +202,9 @@ Kafka-key — `user_<user_id>`, поэтому события одного по�
 | `REFRESH_COOKIE`, `COOKIE_PATH` | имя и путь refresh-cookie |
 | `OUTBOX_POLL_INTERVAL_MS`, `OUTBOX_BATCH_SIZE` | параметры outbox-relay |
 | `CRED_*` | допустимые символы и длины логина/пароля |
+| `RATE_LIMIT_READ_*`, `RATE_LIMIT_WRITE_*` | per-user лимиты авторизованных ручек |
+| `RATE_LIMIT_AUTH_*` | лимиты `/login`, `/register`, `/refresh` по IP и паре `(IP, login)` (в минуту, см. `.env.example` и [docs/rate-limiting.md](../docs/rate-limiting.md)) |
+| `RATE_LIMIT_REDIS_KEY_PREFIX` | префикс ключей лимитера (`ratelimit:svc-sso:`) |
 | `ENV`, `LOG_LEVEL` | окружение и логирование |
 
 ## Миграции
@@ -226,10 +230,9 @@ go run ./cmd/migrate
 - `sso-redis` — Redis, порт `6379` внутри Docker-сети;
 - `sso-db-migrate` — одноразовые миграции.
 
-В основном compose наружу опубликован только `nginx` (порт `80`). В
-`docker-compose.dev.yaml` (`make up-dev`) порты дополнительно доступны на
+В локальном `docker-compose.yaml` (`make up`) порты сервисов опубликованы на
 хосте только через `127.0.0.1`: HTTP `8081`, gRPC `50051`, PostgreSQL `5433`,
-Redis `6380`.
+Redis `6380`; `nginx` доступен на порту `80`.
 
 nginx проксирует `/api/sso/` в `sso-app:8080`. Внутренние сервисы обращаются
 к gRPC по адресу `sso-app:50051`.

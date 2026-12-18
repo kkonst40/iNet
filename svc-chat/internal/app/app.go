@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kkonst40/svc-chat/internal/api/limit/ratelimiter"
 	"github.com/kkonst40/svc-chat/internal/hub"
 	"github.com/kkonst40/svc-chat/internal/service/eventbus"
 	"github.com/kkonst40/svc-chat/internal/wsbus"
@@ -23,7 +22,6 @@ type App struct {
 	consumerDone  chan struct{}
 	wsHub         *hub.Hub
 	wsBus         *wsbus.Bus
-	rateLimiter   *ratelimiter.IPRateLimiter
 	redisClient   *redis.Client
 	grpcConn      *grpc.ClientConn
 	db            *pgxpool.Pool
@@ -71,8 +69,6 @@ func (a *App) Shutdown(ctx context.Context) {
 	case <-ctx.Done():
 		slog.Error("event_consumer_shutdown_failed", "error", ctx.Err())
 	}
-
-	a.rateLimiter.Stop()
 
 	if err := a.redisClient.Close(); err != nil {
 		slog.Error("redis_close_failed", "error", err)

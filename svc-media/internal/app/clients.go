@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kkonst40/svc-media/internal/observability/metrics"
+	"github.com/redis/go-redis/v9"
 )
 
 func SetupDB(user, pwd, host, port, dbName string) (*pgxpool.Pool, error) {
@@ -40,6 +42,25 @@ func SetupDB(user, pwd, host, port, dbName string) (*pgxpool.Pool, error) {
 	}
 
 	return pool, nil
+}
+
+func SetupRedis(host, port, password string, db int) (*redis.Client, error) {
+	client := redis.NewClient(&redis.Options{
+		Addr:     fmt.Sprintf("%s:%s", host, port),
+		Password: password,
+		DB:       db,
+	})
+	client.AddHook(metrics.NewRedisHook())
+	if err := client.Ping(context.Background()).Err(); err != nil {
+		return nil, fmt.Errorf(
+			"connect to redis %s:%s: %w",
+			host,
+			port,
+			sanitizeConnectionError(err, password),
+		)
+	}
+
+	return client, nil
 }
 
 func sanitizeConnectionError(err error, secret string) error {

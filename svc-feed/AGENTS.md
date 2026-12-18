@@ -22,7 +22,7 @@ go run ./cmd/migrate
 go run ./cmd/server
 ```
 
-Из корня: `make migrate-feed`, `make up-dev`. Миграции встроены через `migrations/embed.go`.
+Из корня: `make migrate-feed`, `make up`. Миграции встроены через `migrations/embed.go`.
 
 ## Архитектура
 
@@ -44,6 +44,7 @@ go run ./cmd/server
 - Комментарии: до 2000 символов, опциональный `parent_comment_id`, ответы возвращаются вложенным деревом любой глубины.
 - Профили: данные пользователей запрашиваются по gRPC у `svc-profile` и кешируются в Redis `user_info:<user_id>` на `LOGIN_CACHE_TTL` часов (по умолчанию 12). Consumer `profile-events` обновляет запись только если `revision` больше сохранённого (Lua-скрипт); отображаемое имя — `nickname` с fallback на `login`. В `svc-sso` напрямую не ходить.
 - События `profile-events` доставляются at-least-once; контракт — [docs/profile-events.md](../docs/profile-events.md). Менять структуры событий можно только синхронно с `svc-profile` и другими потребителями.
+- Rate limiting: per-user Redis token bucket после `Auth` (`middleware.LimitUser`), классы `read`/`write`/`content`, ключи `ratelimit:svc-feed:<scope>:<class>:<subject>` (см. [docs/rate-limiting.md](../docs/rate-limiting.md)). При ошибке Redis запрос пропускается (fail-open).
 - Ошибки бизнес-логики преобразуются в HTTP-ответы через общий помощник `WriteError` (JSON-конверт), чтобы `error_kind` попадал в access-log. Успешные значимые действия — через `audit.Success`. См. [docs/logging.md](../docs/logging.md), [docs/metrics.md](../docs/metrics.md).
 
 ## Синхронизация с кодом

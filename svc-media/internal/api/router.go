@@ -16,16 +16,26 @@ func NewRouter(
 	mediaHandler *mediahandler.Handler,
 	internalHandler *internalmediahandler.Handler,
 	tokenValidator *auth.TokenValidator,
-	rateLimiter *ratelimiter.IPRateLimiter,
+	rateLimiter ratelimiter.Limiter,
 	cfg *config.Config,
 ) http.Handler {
 	timeout := time.Duration(cfg.RequestTimeoutSeconds) * time.Second
+
+	writeRule := ratelimiter.Rule{
+		Class: "write",
+		Rate:  float64(cfg.RateLimiter.Write.RPS),
+		Burst: cfg.RateLimiter.Write.Burst,
+	}
+	heavyRule := ratelimiter.Rule{
+		Class: "heavy",
+		Rate:  float64(cfg.RateLimiter.Heavy.RPS),
+		Burst: cfg.RateLimiter.Heavy.Burst,
+	}
 
 	publicStack := middleware.CreateStack(
 		middleware.Logger,
 		middleware.Recovery,
 		middleware.Metrics,
-		middleware.LimitRate(rateLimiter),
 		middleware.Timeout(timeout),
 		middleware.Auth(tokenValidator),
 	)
@@ -39,8 +49,14 @@ func NewRouter(
 	)
 
 	public := http.NewServeMux()
-	public.Handle("POST /uploads", publicStack(http.HandlerFunc(mediaHandler.Upload)))
-	public.Handle("DELETE /uploads/{mediaId}", publicStack(http.HandlerFunc(mediaHandler.Delete)))
+	public.Handle(
+		"POST /uploads",
+		publicStack(middleware.LimitUser(rateLimiter, heavyRule)(http.HandlerFunc(mediaHandler.Upload))),
+	)
+	public.Handle(
+		"DELETE /uploads/{mediaId}",
+		publicStack(middleware.LimitUser(rateLimiter, writeRule)(http.HandlerFunc(mediaHandler.Delete))),
+	)
 
 	internal := http.NewServeMux()
 	internal.Handle("POST /media/attach", internalStack(http.HandlerFunc(internalHandler.Attach)))

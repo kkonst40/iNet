@@ -22,7 +22,7 @@ go run ./cmd/migrate
 go run ./cmd/server
 ```
 
-Из корня: `make migrate-chat`, `make up-dev`. Миграции встроены через `migrations/embed.go`.
+Из корня: `make migrate-chat`, `make up`. Миграции встроены через `migrations/embed.go`.
 
 ## Архитектура
 
@@ -44,7 +44,8 @@ go run ./cmd/server
 - Сообщение: текст до 4096 символов, вложений до 5; текст и вложения могут быть пустыми по отдельности, но не оба сразу. `PUT /messages/{msgId}` — редактирование своего непересланного сообщения; `DELETE` — своего, а модератор с более высокой ролью может удалить чужое. Пересылка (`POST /chats/{chatId}/messages/forward`) сохраняет автора, текст и вложения.
 - История сообщений: от новых к старым, `count` по умолчанию 20, максимум 100, курсор `from` — UUIDv7.
 - Вложения: браузер загружает файл в `svc-media` (`purpose=chat`), `svc-chat` передаёт только `media_id`. `GET /media/{mediaId}` проверяет членство в чате, которому принадлежит сообщение; посторонний получает `404`. У вложений чата нет публичного URL, документы отдаются только как `Content-Disposition: attachment`. При пересылке используется `link` без проверки владельца (доступ ограничен участниками целевого чата). При удалении сообщения или чата вложения отвязываются (`detach`).
-- WebSocket: браузер не передаёт `Authorization` в handshake, поэтому flow двухшаговый: `POST /ws-ticket` (JWT) → одноразовый тикет TTL 30 с (`WS_TICKET_TTL_SECONDS`) → `GET /connect?ticket=...` (nginx проксирует `/ws?ticket=...` сюда). Тикет одноразовый; лимит соединений с IP — `WSCONNS_PER_IP` (по умолчанию 10, `conntracker`).
+- Rate limiting: per-user Redis token bucket после `Auth`/`TicketAuth` (`middleware.LimitUser`), классы `read`/`write`/`content`/`heavy`; ключи `ratelimit:svc-chat:<scope>:<class>:<subject>` (см. [docs/rate-limiting.md](../docs/rate-limiting.md)). При ошибке Redis запрос пропускается (fail-open).
+- WebSocket: браузер не передаёт `Authorization` в handshake, поэтому flow двухшаговый: `POST /ws-ticket` (JWT) → одноразовый тикет TTL 30 с (`WS_TICKET_TTL_SECONDS`) → `GET /connect?ticket=...` (nginx проксирует `/ws?ticket=...` сюда). Тикет одноразовый; лимит одновременных соединений пользователя — `WSCONNS_PER_USER` (по умолчанию 10, `conntracker` in-memory на реплику; глобальный Redis-реестр — при масштабировании).
 - Доставка между репликами: события публикуются в Redis Pub/Sub `chat:ws:events` (`WS_EVENT_CHANNEL`), каждая реплика подписана и отдаёт события только своим соединениям — sticky sessions не нужны. Pub/Sub at-most-once: ошибка публикации логируется, но HTTP-запрос не падает (сообщение уже в PostgreSQL). Не заменяй доставку на локальную в рамках одного процесса.
 - Создание чатов: `POST /chats/personal` `{ "user_name": "..." }` — личный чат с пользователем; `POST /chats/group` `{ "name": "...", "user_names": [...] }` — создатель становится `owner`.
 - Кеш профилей: `user_info:<user_id>` в Redis с TTL `LOGIN_CACHE_TTL` ч (по умолчанию 12); `profile-events` обновляет запись только при большем `revision`; отображаемое имя — `nickname` с fallback на `login`. Не ходить в `svc-sso`.

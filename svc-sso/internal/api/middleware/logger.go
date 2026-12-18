@@ -81,9 +81,11 @@ func writeAccessLog(
 		attrs = append(attrs, slog.String("error_type", errorType))
 	}
 
-	if clientIP, limit, ok := info.RateLimit(); ok {
+	if scope, class, clientIP, limit, ok := info.RateLimit(); ok {
 		attrs = append(
 			attrs,
+			slog.String("rate_limit_scope", scope),
+			slog.String("rate_limit_class", class),
 			slog.String("client_ip", clientIP),
 			slog.Float64("limit", limit),
 		)

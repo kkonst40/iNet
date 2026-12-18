@@ -66,11 +66,22 @@ type LimitsConfig struct {
 	MaxConcurrentJobs  int
 }
 
+type RedisConfig struct {
+	Host     string
+	Port     string
+	Password string
+	DB       int
+}
+
+type RateLimitRuleConfig struct {
+	RPS   int
+	Burst int
+}
+
 type RateLimiterConfig struct {
-	Limit                  int
-	MaxBurst               int
-	CleanupIntervalSeconds int
-	IPIdleLifetimeSeconds  int
+	Write          RateLimitRuleConfig
+	Heavy          RateLimitRuleConfig
+	RedisKeyPrefix string
 }
 
 type Config struct {
@@ -83,6 +94,7 @@ type Config struct {
 	InternalToken         string
 	JWT                   JWTConfig
 	DB                    DBConfig
+	Redis                 RedisConfig
 	S3                    S3Config
 	Limits                LimitsConfig
 	RateLimiter           RateLimiterConfig
@@ -170,6 +182,12 @@ func Load() (*Config, error) {
 			Password: requiredString("POSTGRES_PASSWORD"),
 			DBName:   requiredString("POSTGRES_DB"),
 		},
+		Redis: RedisConfig{
+			Host:     optionalString("REDIS_HOST", "media-redis"),
+			Port:     optionalString("REDIS_PORT", "6379"),
+			Password: optionalString("REDIS_PASSWORD", ""),
+			DB:       optionalInt("REDIS_DB", 0),
+		},
 		S3: S3Config{
 			Endpoint:      requiredString("S3_ENDPOINT"),
 			AccessKey:     requiredString("S3_ACCESS_KEY"),
@@ -194,10 +212,15 @@ func Load() (*Config, error) {
 			MaxConcurrentJobs:  optionalInt("MEDIA_MAX_CONCURRENT_JOBS", DefaultMaxConcurrentJobs),
 		},
 		RateLimiter: RateLimiterConfig{
-			Limit:                  optionalInt("IP_RATE_LIMIT", 10),
-			MaxBurst:               optionalInt("IP_RATE_MAX_BURST", 30),
-			CleanupIntervalSeconds: optionalInt("IP_RATE_CLEANUP_INTERVAL", 60),
-			IPIdleLifetimeSeconds:  optionalInt("IP_RATE_IDLE_LIFETIME", 180),
+			Write: RateLimitRuleConfig{
+				RPS:   optionalInt("RATE_LIMIT_WRITE_RPS", 2),
+				Burst: optionalInt("RATE_LIMIT_WRITE_BURST", 10),
+			},
+			Heavy: RateLimitRuleConfig{
+				RPS:   optionalInt("RATE_LIMIT_HEAVY_RPS", 1),
+				Burst: optionalInt("RATE_LIMIT_HEAVY_BURST", 12),
+			},
+			RedisKeyPrefix: optionalString("RATE_LIMIT_REDIS_KEY_PREFIX", "ratelimit:svc-media:"),
 		},
 	}
 
@@ -220,10 +243,19 @@ func Load() (*Config, error) {
 	validatePositive("MEDIA_PENDING_TTL_HOURS", int64(cfg.Limits.PendingTTL/time.Hour))
 	validatePositive("MEDIA_CLEANUP_INTERVAL_MINUTES", int64(cfg.Limits.CleanupInterval/time.Minute))
 	validatePositive("MEDIA_MAX_CONCURRENT_JOBS", int64(cfg.Limits.MaxConcurrentJobs))
-	validatePositive("IP_RATE_LIMIT", int64(cfg.RateLimiter.Limit))
-	validatePositive("IP_RATE_MAX_BURST", int64(cfg.RateLimiter.MaxBurst))
-	validatePositive("IP_RATE_CLEANUP_INTERVAL", int64(cfg.RateLimiter.CleanupIntervalSeconds))
-	validatePositive("IP_RATE_IDLE_LIFETIME", int64(cfg.RateLimiter.IPIdleLifetimeSeconds))
+	validatePositive("RATE_LIMIT_WRITE_RPS", int64(cfg.RateLimiter.Write.RPS))
+	validatePositive("RATE_LIMIT_WRITE_BURST", int64(cfg.RateLimiter.Write.Burst))
+	validatePositive("RATE_LIMIT_HEAVY_RPS", int64(cfg.RateLimiter.Heavy.RPS))
+	validatePositive("RATE_LIMIT_HEAVY_BURST", int64(cfg.RateLimiter.Heavy.Burst))
+	if cfg.RateLimiter.RedisKeyPrefix == "" {
+		errs = append(errs, "RATE_LIMIT_REDIS_KEY_PREFIX must not be empty")
+	}
+	if cfg.Redis.Host == "" || cfg.Redis.Port == "" {
+		errs = append(errs, "REDIS_HOST and REDIS_PORT must not be empty")
+	}
+	if cfg.Redis.DB < 0 {
+		errs = append(errs, "REDIS_DB must not be negative")
+	}
 
 	if len(errs) > 0 {
 		return nil, fmt.Errorf("invalid or missing environment variables: %s", strings.Join(errs, ", "))

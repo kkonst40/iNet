@@ -6,7 +6,7 @@
 
 - Владеет: публичным профилем (`login` — копия, `nickname`, `bio`, `birth_date`, фото и аватар, `revision`, `source_login_version`), бакетом `profile-media`, gRPC `ProfileService`, outbox и событиями `profile-events`.
 - Не владеет: паролями, refresh-токенами и сессиями (`svc-sso`). Фото профиля не проходят через `svc-media`.
-- Зависимости: PostgreSQL `profile-db`, Kafka (consumer `user-events`, группа `profile-consumer-group`; producer `profile-events` через outbox), MinIO (`profile-media`), gRPC-клиент `svc-sso`. Redis не используется.
+- Зависимости: PostgreSQL `profile-db`, Redis `profile-redis` (только rate limiting), Kafka (consumer `user-events`, группа `profile-consumer-group`; producer `profile-events` через outbox), MinIO (`profile-media`), gRPC-клиент `svc-sso`.
 - Кто использует: `svc-chat` и `svc-feed` ходят по gRPC `ProfileService` и читают `profile-events`.
 
 ## Команды
@@ -23,12 +23,12 @@ go run ./cmd/server
 go run ./cmd/backfill-avatars
 ```
 
-Из корня: `make migrate-profile`, `make backfill-avatars`, `make up-dev`. Миграции встроены через `migrations/embed.go`.
+Из корня: `make migrate-profile`, `make backfill-avatars`, `make up`. Миграции встроены через `migrations/embed.go`.
 
 ## Архитектура
 
 - `cmd/server`, `cmd/migrate`, `cmd/backfill-avatars` — точки входа.
-- `internal/app` (`app.go`, `wiring.go`, `clients.go`) — composition root: PostgreSQL, S3, gRPC-клиент `svc-sso`, HTTP- и gRPC-серверы, consumer `user-events`, producer/outbox `profile-events`, graceful shutdown.
+- `internal/app` (`app.go`, `wiring.go`, `clients.go`) — composition root: PostgreSQL, Redis, S3, gRPC-клиент `svc-sso`, HTTP- и gRPC-серверы, consumer `user-events`, producer/outbox `profile-events`, graceful shutdown.
 - `internal/api` — `router.go`, `handler/profile` (HTTP и gRPC), `dto`, `middleware` (включая gRPC-интерцептор), `requestinfo`.
 - `internal/service` — `profile`, `avatar` (генерация квадратного аватара), `storage` (S3), `auth` (JWT), `eventbus` (consumer `user-events` и producer `profile-events`), `outbox` (диспетчер).
 - `internal/repo` — PostgreSQL (`profile.go`, `db.go`, `outbox/`).
@@ -49,6 +49,7 @@ go run ./cmd/backfill-avatars
 - `PUT /me` полностью заменяет редактируемые поля; `bio` и `birth_date` очищаются пустой строкой или `null`. Ограничения — `NICKNAME_MAX_LENGTH` (64), `BIO_MAX_LENGTH` (500), дата рождения не в будущем и не раньше 1900 года.
 - `cmd/backfill-avatars` идемпотентен: обрабатывает профили батчами, обновляет строку только если `photo_key` не изменился, ошибки по отдельным профилям логирует и продолжает обработку.
 - Ограничение: удаление пользователя в `svc-sso` не публикует событие, поэтому профиль и фото автоматически не удаляются.
+- Rate limiting: per-user Redis token bucket после `Auth` (`middleware.LimitUser`, классы `read`/`write`/`heavy`), публичный `GET /profiles/{id}/avatar` — по IP (`middleware.LimitIP`); ключи `ratelimit:svc-profile:<scope>:<class>:<subject>` (см. [docs/rate-limiting.md](../docs/rate-limiting.md)). gRPC-ручки не лимитируются.
 - Наблюдаемость: `log/slog` + `audit.Success`; логгер `svc-profile` дополнительно редактирует никнеймы, bio, даты рождения, ключи и URL фото. gRPC-интерцептор `GRPCUnaryLogger`. См. [docs/logging.md](../docs/logging.md), [docs/metrics.md](../docs/metrics.md).
 
 ## Синхронизация с кодом

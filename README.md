@@ -31,7 +31,10 @@ cp .env.example .env
 for s in svc-sso svc-chat svc-feed svc-profile svc-media; do cp "$s/.env.example" "$s/.env"; done
 ```
 
-### Обычный запуск
+### Локальный запуск
+
+Docker Compose используется только для локальной разработки и нагрузочных
+прогонов; прод и препрод разворачиваются в Kubernetes.
 
 ```bash
 make up
@@ -39,36 +42,49 @@ make up
 docker compose up -d --build
 ```
 
-`docker-compose.yaml` — самостоятельный compose для обычного запуска: наружу
-публикуется только `nginx` (порт `80`). Остальные сервисы, PostgreSQL, Redis,
-Kafka и MinIO доступны только внутри Docker-сети. После старта приложение
-доступно по адресу **http://localhost** (и по LAN-IP компьютера с других
-устройств, если firewall разрешает входящий TCP `80`). Prometheus,
-Alertmanager и Grafana работают внутри Docker-сети без публикации портов
-наружу. Применить миграции БД можно командой `make migrate`, остановить стек —
-`make down` или `docker compose down`.
+`docker-compose.yaml` публикует порты сервисов для прямой отладки, но только на
+`127.0.0.1`: HTTP-порты приложений `8080`–`8084`, gRPC `50051`/`50052`,
+PostgreSQL `5432`–`5436`, Redis `6379`–`6383`, Kafka `9092`, Kafka UI `9000`,
+Prometheus `9090`, Alertmanager `9093`, Grafana `3000`, метрики сервисов
+`9101`–`9105` и MinIO `9002` (API) / `9003` (консоль). `nginx` доступен на
+порту `80` — после старта приложение открывается по адресу
+**http://localhost** (и по LAN-IP компьютера с других устройств, если firewall
+разрешает входящий TCP `80`). Внутри Docker-сети все HTTP-сервисы слушают
+`8080`, а gRPC — `50051`. Применить миграции БД можно командой `make migrate`,
+остановить стек — `make down` (volumes сохраняются) или `make down-v` (удалить
+и данные).
 
-### Запуск для локальной разработки
+### Нагрузочное тестирование
+
+Для проверки поведения стека под типичной («обычная жизнь» пользователей) и
+максимальной нагрузкой есть k6-сценарии в [`load/`](load/README.md) (нужен
+[k6](https://k6.io/) v2.x, Node.js не требуется). Рекомендуемый способ —
+изолированный load-стек в отдельном compose-проекте `i-load` со своими
+volumes: после прогона он удаляется вместе с данными, не затрагивая локальный стек.
 
 ```bash
-make up-dev
-# или
-docker compose -f docker-compose.dev.yaml up -d --build
+make load-stack-up     # остановить локальный стек (данные сохранятся), поднять i-load + миграции
+make load-seed         # обязательно: у load-стека пустые БД
+make load-smoke        # быстрая проверка
+make load-average      # средняя нагрузка
+make load-stress       # максимальная нагрузка
+make load-stack-down   # удалить load-стек вместе с volumes i-load_* (локальные данные целы)
+make up                # вернуть локальный стек с прежними данными
 ```
 
-`docker-compose.dev.yaml` — самостоятельный файл, его не нужно объединять с
-основным. Он публикует порты сервисов для прямой отладки, но только на
-`127.0.0.1`: HTTP-порты приложений `8080`–`8084`, gRPC `50051`/`50052`,
-PostgreSQL `5432`–`5436`, Redis `6379`–`6381`, Kafka `9092`, Kafka UI `9000`,
-Prometheus `9090`, Alertmanager `9093`, Grafana `3000`, метрики сервисов
-`9101`–`9105` и MinIO `9002` (API) / `9003` (консоль). `nginx` по-прежнему
-доступен на порту `80`. Внутри Docker-сети все HTTP-сервисы слушают `8080`,
-а gRPC — `50051`; внешние порты для отладки остаются прежними.
+`average` и `stress` — независимые сценарии: каждый запускается отдельно,
+пишет отчёт в `load/results/` и отправляет метрики в Prometheus (дашборд
+`iNet Load Test (k6)` в Grafana, `http://localhost:3000`). Если нужно прогнать
+сценарии прямо на текущем локальном стеке (данные останутся в его volumes),
+есть `make load-up` / `make load-restore`. Подробности, параметры и ограничения —
+в [`load/README.md`](load/README.md).
 
 ## Документация
 
+- [`load/README.md`](load/README.md) — нагрузочное тестирование k6: сценарии, лимиты, отчёты и дашборд
 - [`docs/logging.md`](docs/logging.md) — логирование, audit-события и трассировка запросов
 - [`docs/metrics.md`](docs/metrics.md) — метрики Prometheus, `/metrics`, Prometheus, Grafana и алерты Alertmanager/Telegram
+- [`docs/rate-limiting.md`](docs/rate-limiting.md) — rate limiting: per-user/IP-лимиты, классы маршрутов, Redis и план миграции
 - [`docs/user-events.md`](docs/user-events.md) — события `svc-sso`
 - [`docs/profile-events.md`](docs/profile-events.md) — события `svc-profile`
 - README сервисов: [`svc-sso`](svc-sso/README.md), [`svc-chat`](svc-chat/README.md), [`svc-feed`](svc-feed/README.md), [`svc-profile`](svc-profile/README.md), [`svc-media`](svc-media/README.md)

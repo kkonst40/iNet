@@ -42,13 +42,15 @@ func TestInfo_Error(t *testing.T) {
 func TestInfo_RateLimit(t *testing.T) {
 	info := requestinfo.New(testutil.ChatID)
 
-	_, _, ok := info.RateLimit()
+	_, _, _, _, ok := info.RateLimit()
 	require.False(t, ok, "rate limit should be unset initially")
 
-	info.SetRateLimit("192.0.2.10", 25)
+	info.SetRateLimit("user", "read", "192.0.2.10", 25)
 
-	ip, limit, ok := info.RateLimit()
+	scope, class, ip, limit, ok := info.RateLimit()
 	require.True(t, ok)
+	require.Equal(t, "user", scope)
+	require.Equal(t, "read", class)
 	require.Equal(t, "192.0.2.10", ip)
 	require.Equal(t, 25.0, limit)
 }
@@ -72,10 +74,10 @@ func TestInfo_ConcurrentAccess(t *testing.T) {
 
 			info.SetUserID(uuid.New())
 			info.SetError("internal", errors.New("boom"))
-			info.SetRateLimit("192.0.2.10", float64(index))
+			info.SetRateLimit("user", "read", "192.0.2.10", float64(index))
 			_, _ = info.Error()
 			_ = info.UserID()
-			_, _, _ = info.RateLimit()
+			_, _, _, _, _ = info.RateLimit()
 			_ = info.RequestID()
 		}(i)
 	}

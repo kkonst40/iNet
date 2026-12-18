@@ -115,8 +115,8 @@ GET    /connect?ticket=<one-time-ticket>
 2. клиент открывает `/ws?ticket=...`, nginx проксирует это в `/connect`.
 
 Тикет одноразовый, живёт 30 секунд (`WS_TICKET_TTL_SECONDS`). Количество
-одновременных соединений с одного IP ограничено `WSCONNS_PER_IP`
-(по умолчанию 10).
+одновременных соединений одного пользователя ограничено `WSCONNS_PER_USER`
+(по умолчанию 10; `conntracker`, пока in-memory на реплику).
 
 События доставляются участникам чата:
 
@@ -197,11 +197,11 @@ WebSocket использует отдельный middleware, который п�
 | `REDIS_*` | Redis |
 | `KAFKA_HOST`, `KAFKA_PORT` | Kafka |
 | `LOGIN_CACHE_TTL` | TTL кеша пользователей, часы |
-| `WSCONNS_PER_IP` | лимит WebSocket-соединений с IP |
+| `WSCONNS_PER_USER` | лимит одновременных WebSocket-соединений пользователя |
 | `WS_TICKET_TTL_SECONDS` | время жизни одноразового тикета |
 | `WS_EVENT_CHANNEL` | Redis Pub/Sub канал событий WebSocket между репликами (по умолчанию `chat:ws:events`) |
 | `REQUEST_TIMEOUT`, `MAX_REQUEST_BODY_BYTES` | HTTP-лимиты |
-| `IP_RATE_*` | ограничение частоты запросов |
+| `RATE_LIMIT_*` | per-user Redis token bucket: классы `read`/`write`/`content`/`heavy` и `RATE_LIMIT_REDIS_KEY_PREFIX` (см. `.env.example`, [docs/rate-limiting.md](../docs/rate-limiting.md)) |
 | `ENV`, `LOG_LEVEL` | окружение и логирование |
 
 ## Миграции
@@ -227,9 +227,9 @@ go run ./cmd/migrate
 - `chat-redis` — Redis, порт `6379` внутри Docker-сети;
 - `chat-db-migrate` — одноразовые миграции.
 
-В основном compose наружу опубликован только `nginx` (порт `80`). В
-`docker-compose.dev.yaml` (`make up-dev`) порты дополнительно доступны на
-хосте только через `127.0.0.1`: HTTP `8080`, PostgreSQL `5432`, Redis `6379`.
+В локальном `docker-compose.yaml` (`make up`) порты сервисов опубликованы на
+хосте только через `127.0.0.1`: HTTP `8080`, PostgreSQL `5432`, Redis `6379`;
+`nginx` доступен на порту `80`.
 
 nginx проксирует:
 

@@ -6,43 +6,46 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"uuid"
 )
 
-func TestAcquireReleaseAndMaxPerIP(t *testing.T) {
+func TestAcquireReleaseAndMaxPerUser(t *testing.T) {
 	tracker := New(2)
-	ip := "192.0.2.10"
+	userID := uuid.New()
 
-	require.True(t, tracker.Acquire(ip), "first acquisition failed")
-	require.True(t, tracker.Acquire(ip), "second acquisition failed")
-	require.False(t, tracker.Acquire(ip), "acquisition above max must fail")
+	require.True(t, tracker.Acquire(userID), "first acquisition failed")
+	require.True(t, tracker.Acquire(userID), "second acquisition failed")
+	require.False(t, tracker.Acquire(userID), "acquisition above max must fail")
 
-	tracker.Release(ip)
-	require.True(t, tracker.Acquire(ip), "acquisition after release must succeed")
+	tracker.Release(userID)
+	require.True(t, tracker.Acquire(userID), "acquisition after release must succeed")
 }
 
-func TestAcquireIsPerIP(t *testing.T) {
+func TestAcquireIsPerUser(t *testing.T) {
 	tracker := New(1)
+	first := uuid.New()
+	second := uuid.New()
 
-	require.True(t, tracker.Acquire("192.0.2.10"), "first IP acquisition failed")
-	require.False(t, tracker.Acquire("192.0.2.10"), "second acquisition for the same IP succeeded")
-	require.True(t, tracker.Acquire("192.0.2.11"), "different IP was blocked")
+	require.True(t, tracker.Acquire(first), "first user acquisition failed")
+	require.False(t, tracker.Acquire(first), "second acquisition for the same user succeeded")
+	require.True(t, tracker.Acquire(second), "different user was blocked")
 }
 
 func TestReleaseWithoutAcquireDoesNotUnderflow(t *testing.T) {
 	tracker := New(1)
-	ip := "192.0.2.10"
+	userID := uuid.New()
 
-	tracker.Release(ip)
-	require.True(t, tracker.Acquire(ip), "tracker is stuck after release without acquire")
+	tracker.Release(userID)
+	require.True(t, tracker.Acquire(userID), "tracker is stuck after release without acquire")
 }
 
 func TestAcquireConcurrentRespectsLimit(t *testing.T) {
 	const (
-		maxPerIP   = 10
+		maxPerUser = 10
 		goroutines = 100
 	)
-	tracker := New(maxPerIP)
-	ip := "192.0.2.10"
+	tracker := New(maxPerUser)
+	userID := uuid.New()
 
 	var acquired atomic.Int64
 	var wg sync.WaitGroup
@@ -50,17 +53,17 @@ func TestAcquireConcurrentRespectsLimit(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if tracker.Acquire(ip) {
+			if tracker.Acquire(userID) {
 				acquired.Add(1)
 			}
 		}()
 	}
 	wg.Wait()
 
-	require.Equal(t, int64(maxPerIP), acquired.Load())
+	require.Equal(t, int64(maxPerUser), acquired.Load())
 
-	for i := 0; i < maxPerIP; i++ {
-		tracker.Release(ip)
+	for i := 0; i < maxPerUser; i++ {
+		tracker.Release(userID)
 	}
-	require.True(t, tracker.Acquire(ip), "acquisition after concurrent releases failed")
+	require.True(t, tracker.Acquire(userID), "acquisition after concurrent releases failed")
 }

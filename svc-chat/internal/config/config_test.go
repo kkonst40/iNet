@@ -16,7 +16,7 @@ var validEnv = map[string]string{
 	"MEDIA_TIMEOUT":            "30",
 	"REQUEST_TIMEOUT":          "15",
 	"LOGIN_CACHE_TTL":          "24",
-	"WSCONNS_PER_IP":           "5",
+	"WSCONNS_PER_USER":         "5",
 	"JWT_SECRET":               "super-secret",
 	"JWT_ISSUER":               "issuer",
 	"JWT_AUDIENCE":             "audience",
@@ -31,10 +31,14 @@ var validEnv = map[string]string{
 	"REDIS_DB":                 "1",
 	"KAFKA_HOST":               "kafka",
 	"KAFKA_PORT":               "9092",
-	"IP_RATE_LIMIT":            "20",
-	"IP_RATE_MAX_BURST":        "40",
-	"IP_RATE_CLEANUP_INTERVAL": "60",
-	"IP_RATE_IDLE_LIFETIME":    "120",
+	"RATE_LIMIT_READ_RPS":      "20",
+	"RATE_LIMIT_READ_BURST":    "40",
+	"RATE_LIMIT_WRITE_RPS":     "2",
+	"RATE_LIMIT_WRITE_BURST":   "10",
+	"RATE_LIMIT_CONTENT_RPS":   "1",
+	"RATE_LIMIT_CONTENT_BURST": "5",
+	"RATE_LIMIT_HEAVY_RPS":     "1",
+	"RATE_LIMIT_HEAVY_BURST":   "12",
 }
 
 func setValidEnv(t *testing.T) {
@@ -57,7 +61,12 @@ func TestLoad_ValidEnvironment(t *testing.T) {
 	require.Equal(t, "super-secret", cfg.JWT.SecretKey)
 	require.Equal(t, "chat-password", cfg.DB.Password)
 	require.Equal(t, 1, cfg.Redis.DB)
-	require.Equal(t, 40, cfg.RateLimiter.MaxBurst)
+	require.Equal(t, 40, cfg.RateLimiter.Read.Burst)
+	require.Equal(t, 10, cfg.RateLimiter.Write.Burst)
+	require.Equal(t, 5, cfg.RateLimiter.Content.Burst)
+	require.Equal(t, 12, cfg.RateLimiter.Heavy.Burst)
+	require.Equal(t, 5, cfg.WSConnsPerUser)
+	require.Equal(t, "ratelimit:svc-chat:", cfg.RateLimiter.RedisKeyPrefix)
 	require.Equal(t, DefaultMaxRequestBodyBytes, cfg.MaxRequestBodyBytes)
 }
 

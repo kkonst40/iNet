@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kkonst40/svc-sso/internal/api/handler"
+	"github.com/kkonst40/svc-sso/internal/api/limit/ratelimiter"
 	"github.com/kkonst40/svc-sso/internal/api/middleware"
 	"github.com/kkonst40/svc-sso/internal/config"
 	pb "github.com/kkonst40/svc-sso/internal/gen/user"
@@ -93,6 +94,38 @@ func New(cfg *config.Config) (*App, error) {
 
 	router := http.NewServeMux()
 
+	rateLimiter := ratelimiter.NewRedis(redisClient, cfg.RateLimiter.RedisKeyPrefix)
+	readRule := ratelimiter.Rule{
+		Class: "read",
+		Rate:  float64(cfg.RateLimiter.Read.RPS),
+		Burst: cfg.RateLimiter.Read.Burst,
+	}
+	writeRule := ratelimiter.Rule{
+		Class: "write",
+		Rate:  float64(cfg.RateLimiter.Write.RPS),
+		Burst: cfg.RateLimiter.Write.Burst,
+	}
+	loginIPRule := ratelimiter.Rule{
+		Class: "auth_login_ip",
+		Rate:  float64(cfg.RateLimiter.Auth.LoginIPPerMinute) / 60,
+		Burst: cfg.RateLimiter.Auth.LoginIPBurst,
+	}
+	loginKeyRule := ratelimiter.Rule{
+		Class: "auth_login_key",
+		Rate:  float64(cfg.RateLimiter.Auth.LoginKeyPerMinute) / 60,
+		Burst: cfg.RateLimiter.Auth.LoginKeyBurst,
+	}
+	registerIPRule := ratelimiter.Rule{
+		Class: "auth_register_ip",
+		Rate:  float64(cfg.RateLimiter.Auth.RegisterIPPerMinute) / 60,
+		Burst: cfg.RateLimiter.Auth.RegisterIPBurst,
+	}
+	refreshIPRule := ratelimiter.Rule{
+		Class: "auth_refresh_ip",
+		Rate:  float64(cfg.RateLimiter.Auth.RefreshIPPerMinute) / 60,
+		Burst: cfg.RateLimiter.Auth.RefreshIPBurst,
+	}
+
 	noAuthStack := middleware.CreateStack(
 		middleware.Logger,
 		middleware.Recovery,
@@ -108,15 +141,32 @@ func New(cfg *config.Config) (*App, error) {
 		middleware.Auth(jwtProvider),
 	)
 
-	router.Handle("POST /login", noAuthStack(http.HandlerFunc(userHandler.Login)))
-	router.Handle("POST /register", noAuthStack(http.HandlerFunc(userHandler.Create)))
-	router.Handle("POST /refresh", noAuthStack(http.HandlerFunc(userHandler.Refresh)))
+	userHandlerWith := func(rule ratelimiter.Rule, next http.Handler) http.Handler {
+		return authStack(middleware.LimitUser(rateLimiter, rule)(next))
+	}
 
-	router.Handle("GET /me", authStack(http.HandlerFunc(userHandler.Me)))
-	router.Handle("POST /logout", authStack(http.HandlerFunc(userHandler.Logout)))
-	router.Handle("PUT /updatelogin", authStack(http.HandlerFunc(userHandler.UpdateLogin)))
-	router.Handle("PUT /updatepassword", authStack(http.HandlerFunc(userHandler.UpdatePassword)))
-	router.Handle("DELETE /{id}", authStack(http.HandlerFunc(userHandler.Delete)))
+	router.Handle(
+		"POST /login",
+		noAuthStack(
+			middleware.LimitIP(rateLimiter, loginIPRule)(
+				middleware.LimitLoginKey(rateLimiter, loginKeyRule)(http.HandlerFunc(userHandler.Login)),
+			),
+		),
+	)
+	router.Handle(
+		"POST /register",
+		noAuthStack(middleware.LimitIP(rateLimiter, registerIPRule)(http.HandlerFunc(userHandler.Create))),
+	)
+	router.Handle(
+		"POST /refresh",
+		noAuthStack(middleware.LimitIP(rateLimiter, refreshIPRule)(http.HandlerFunc(userHandler.Refresh))),
+	)
+
+	router.Handle("GET /me", userHandlerWith(readRule, http.HandlerFunc(userHandler.Me)))
+	router.Handle("POST /logout", userHandlerWith(writeRule, http.HandlerFunc(userHandler.Logout)))
+	router.Handle("PUT /updatelogin", userHandlerWith(writeRule, http.HandlerFunc(userHandler.UpdateLogin)))
+	router.Handle("PUT /updatepassword", userHandlerWith(writeRule, http.HandlerFunc(userHandler.UpdatePassword)))
+	router.Handle("DELETE /{id}", userHandlerWith(writeRule, http.HandlerFunc(userHandler.Delete)))
 
 	httpServer := &http.Server{
 		Addr:    ":" + cfg.RestPort,
