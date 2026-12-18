@@ -329,17 +329,20 @@ export function handleSummary(data) {
 
     const lines = [];
     lines.push('=== iNet load seed ===');
+    lines.push('BASE_URL: ' + BASE_URL);
     lines.push('RUN_ID: ' + seedData.run_id);
     lines.push('пользователей: ' + seedData.users.length);
     lines.push('постов: ' + seedData.posts.length);
     lines.push('чатов: ' + seedData.chats.length + ' (личных пар для WS: ' + seedData.pairs.length + ')');
     lines.push('файл пула: load/data/seed-' + seedData.run_id + '.json и load/data/latest.json');
     lines.push('');
-    lines.push('Дальше (из корня репозитория):');
-    lines.push('  make load-smoke     # или: k6 run load/scenarios/smoke.js');
-    lines.push('  make load-average   # или: k6 run -o experimental-prometheus-rw load/scenarios/average.js');
-    lines.push('  make load-stress    # или: k6 run -o experimental-prometheus-rw load/scenarios/stress.js');
-    lines.push('  (make-цели также выставляют K6_PROMETHEUS_RW_TREND_STATS для p95/p99 в Grafana)');
+    lines.push('Дальше (из корня репозитория, тот же BASE_URL и SEED_ID=' + seedData.run_id + '):');
+    lines.push('  bash: ./load/run.sh smoke --base-url ' + BASE_URL + ' --seed-id ' + seedData.run_id);
+    lines.push('        ./load/run.sh average --base-url ' + BASE_URL + ' --seed-id ' + seedData.run_id);
+    lines.push('        ./load/run.sh stress --base-url ' + BASE_URL + ' --seed-id ' + seedData.run_id);
+    lines.push('  PowerShell: .\\load\\run.ps1 smoke -BaseUrl ' + BASE_URL + ' -SeedId ' + seedData.run_id);
+    lines.push('              (аналогично average/stress; для удалённого стенда без Prometheus добавьте --no-metrics / -NoMetrics)');
+    lines.push('  Скрипты выставляют K6_PROMETHEUS_RW_TREND_STATS для p95/p99 в Grafana.');
     lines.push('');
 
     const json = JSON.stringify(seedData, null, 2);

@@ -14,7 +14,7 @@ iNet — социальная сеть: пять независимых Go-се�
 | `svc-chat/` | Личные и групповые чаты, сообщения, вложения, WebSocket | [AGENTS.md](svc-chat/AGENTS.md), [README.md](svc-chat/README.md) |
 | `svc-media/` | Загрузка и обработка фото постов и вложений чата (S3/MinIO) | [AGENTS.md](svc-media/AGENTS.md), [README.md](svc-media/README.md) |
 | `pages/` | HTML/JS-клиент и `nginx.conf` (проксирование `/api/*`, `/ws`, `/media/`) | — |
-| `load/` | Нагрузочные k6-сценарии: seed-пул, средняя (`average.js`) и максимальная (`stress.js`) нагрузка, отчёты и метрики для Grafana | [README.md](load/README.md) |
+| `load/` | Нагрузочные k6-сценарии: seed-пул, средняя (`average.js`) и максимальная (`stress.js`) нагрузка, скрипты запуска `run.sh`/`run.ps1`, отчёты и метрики для Grafana | [README.md](load/README.md) |
 | `docs/` | Общие контракты: [logging.md](docs/logging.md), [metrics.md](docs/metrics.md), [rate-limiting.md](docs/rate-limiting.md), [user-events.md](docs/user-events.md), [profile-events.md](docs/profile-events.md) | — |
 | `kafka/`, `prometheus/`, `grafana/`, `alertmanager/` | Топики, метрики/алерты, дашборды | — |
 | `docker-compose.yaml`, `docker-compose.loadtest.yaml`, `Makefile` | Локальный стек, локальный loadtest-override лимитов и служебные команды | [README.md](README.md) |
@@ -33,8 +33,8 @@ make lint              # golangci-lint во всех сервисах
 make check-alerts      # проверка конфигов Prometheus/Alertmanager
 make reload-nginx      # после правки pages/nginx.conf
 make load-stack-up     # изолированный load-стек i-load (локальный стек стоп без -v) + миграции
-make load-seed         # пул пользователей/постов/чатов для k6 (нужен после load-stack-up)
-make load-smoke        # быстрая проверка, затем load-average / load-stress
+./load/run.sh seed     # пул пользователей/постов/чатов для k6 (нужен после load-stack-up); PowerShell: .\load\run.ps1 seed
+./load/run.sh smoke    # быстрая проверка, затем average / stress (те же скрипты run.sh/run.ps1)
 make load-stack-down   # удалить load-стек и volumes i-load_* (локальные данные целы)
 make load-up           # альтернатива: прогон на текущем локальном стеке (лимиты)
 make load-restore      # вернуть штатные лимиты локального стека
@@ -62,7 +62,7 @@ go run ./cmd/server
 - Kafka: контракты событий — в [docs/user-events.md](docs/user-events.md) и [docs/profile-events.md](docs/profile-events.md); топики объявлены в `kafka/topics.txt`. Изменение контракта требует синхронного обновления продюсера, всех потребителей и документа. У каждого потребителя своя consumer group; доставка at-least-once, потребители должны быть идемпотентны.
 - HTTP-сервисы слушают `8080`, gRPC — `50051` внутри Docker-сети; в локальном `docker-compose.yaml` наружу (на `127.0.0.1`) проброшены порты сервисов и мониторинга, nginx доступен на `80`. Внутренние ручки (например, `/internal/...` в `svc-media`) не должны попадать в публичный nginx. `docker-compose.yaml` и `docker-compose.loadtest.yaml` — только локальные; для prod/preprod используется Kubernetes.
 - Наблюдаемость: только `log/slog` и `audit.Success` для успешных бизнес-действий; стандартный `log` и `fmt.Print*` в runtime-коде не использовать. Не логируй пароли, токены, тела запросов/ответов, тексты сообщений и персональные данные. Метрики — отдельный HTTP-сервер `METRICS_PORT` с `/metrics` (см. [docs/logging.md](docs/logging.md), [docs/metrics.md](docs/metrics.md)).
-- Нагрузочные сценарии — в `load/` (k6, без Node.js); модель нагрузки — «1 VU = 1 уникальный пользователь из seed-пула» (`SEED_USERS=300` по умолчанию покрывает `MAX_VUS=300`), per-user лимиты в прогонах остаются штатными. Локальный override `docker-compose.loadtest.yaml` поднимает только IP-зависимые auth-лимиты `svc-sso` (`auth_login_ip`/`auth_register_ip`/`auth_refresh_ip`), так как все локальные k6-запросы идут с одного IP. Рекомендуемый путь — изолированный проект `i-load` (`make load-stack-up`/`load-stack-down`, свои volumes `i-load_*`, удаляются `down -v` без затрагивания локальных данных); альтернатива — прогон на текущем локальном стеке через `load-up`/`load-restore`. k6 пишет метрики в Prometheus через remote write (`--web.enable-remote-write-receiver` в compose) и дашборд `inet-loadtest`; три независимых запуска: `smoke`, `average`, `stress`.
+- Нагрузочные сценарии — в `load/` (k6, без Node.js), запуск прогонов — через `load/run.sh` или `load/run.ps1` (параметр `BASE_URL` направляет их на удалённый стенд, см. `load/README.md`); модель нагрузки — «1 VU = 1 уникальный пользователь из seed-пула» (seed по умолчанию создаёт 300 пользователей и покрывает `MAX_VUS=300`), per-user лимиты в прогонах остаются штатными. Локальный override `docker-compose.loadtest.yaml` поднимает только IP-зависимые auth-лимиты `svc-sso` (`auth_login_ip`/`auth_register_ip`/`auth_refresh_ip`), так как все локальные k6-запросы идут с одного IP. Рекомендуемый путь — изолированный проект `i-load` (`make load-stack-up`/`load-stack-down`, свои volumes `i-load_*`, удаляются `down -v` без затрагивания локальных данных); альтернатива — прогон на текущем локальном стеке через `make load-up`/`load-restore`. k6 пишет метрики в Prometheus через remote write (`--web.enable-remote-write-receiver` в compose) и дашборд `inet-loadtest`; три независимых запуска: `smoke`, `average`, `stress`.
 - Миграции: только новый нумерованный файл в `svc-*/migrations/` (встроены через `migrations/embed.go`); уже применённые миграции не редактировать.
 - Секреты, токены и `.env` в репозиторий не коммитить.
 

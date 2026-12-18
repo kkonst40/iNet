@@ -22,13 +22,14 @@ const WS_SESSION_MS = envInt('WS_SESSION_MS', 20000);
 if (seed.users.length < VUS) {
     throw new Error(
         'В seed-пуле ' + seed.users.length + ' пользователей, а VUS=' + VUS +
-        '. Нужен отдельный пользователь на каждый VU: пересоздайте пул (make load-seed или SEED_USERS=' + VUS + ' make load-seed)'
+        '. Нужен отдельный пользователь на каждый VU: пересоздайте пул (load/run.sh seed --users ' + VUS +
+        ' или load/run.ps1 seed -Users ' + VUS + ')'
     );
 }
 if (WS_PAIRS > seed.pairs.length) {
     throw new Error(
         'В seed-пуле ' + seed.pairs.length + ' WS-пар, а WS_PAIRS=' + WS_PAIRS +
-        '. Увеличьте пул (make load-seed) или уменьшите WS_PAIRS'
+        '. Увеличьте пул (load/run.sh seed или load/run.ps1 seed) или уменьшите WS_PAIRS'
     );
 }
 

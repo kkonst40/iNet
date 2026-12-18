@@ -27,7 +27,19 @@ export function envFloat(name, fallback) {
     return isNaN(parsed) ? fallback : parsed;
 }
 
-export const BASE_URL = env('BASE_URL', 'http://localhost').replace(/\/+$/, '');
+const rawBaseUrl = env('BASE_URL', 'http://localhost').trim();
+const normalizedBaseUrl = rawBaseUrl.replace(/\/+$/, '');
+
+// Сценарии обращаются к корню стенда (/api/..., /ws/..., /media/...), поэтому
+// путь и параметры в BASE_URL не поддерживаются.
+if (!/^https?:\/\/[^/?#]+$/i.test(normalizedBaseUrl)) {
+    throw new Error(
+        'BASE_URL должен быть корнем стенда вида http://host:port или https://host ' +
+        '(без пути, параметров и якоря), получено: ' + rawBaseUrl
+    );
+}
+
+export const BASE_URL = normalizedBaseUrl;
 
 export function wsBaseUrl() {
     return BASE_URL.replace(/^http/, 'ws');

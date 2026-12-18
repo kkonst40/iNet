@@ -1,6 +1,9 @@
 // Формирует читаемый текстовый и компактный JSON-отчёт в load/results/.
 // Пути в handleSummary разрешаются относительно текущего каталога, поэтому
-// сценарии нужно запускать из корня репозитория (как это делают make-цели).
+// сценарии нужно запускать из корня репозитория (так делают load/run.sh и
+// load/run.ps1).
+
+import { BASE_URL } from './config.js';
 
 function formatNumber(value) {
     if (typeof value !== 'number' || isNaN(value)) {
@@ -129,17 +132,27 @@ export function writeSummary(data, meta) {
     }
     const thresholds = { ok: failed.length === 0, failed: failed };
 
+    const config = {};
+    const sourceConfig = meta.config || {};
+    const configKeys = Object.keys(sourceConfig);
+    for (let i = 0; i < configKeys.length; i++) {
+        config[configKeys[i]] = sourceConfig[configKeys[i]];
+    }
+    if (config.base_url === undefined) {
+        config.base_url = BASE_URL;
+    }
+
     const enrichedMeta = {
         profile: meta.profile,
         finished_at: finishedAt,
-        config: meta.config || {},
+        config: config,
     };
 
     const text = buildText(enrichedMeta, metrics, thresholds);
     const json = {
         scenario: meta.profile,
         finished_at: finishedAt,
-        config: meta.config || {},
+        config: config,
         thresholds: thresholds,
         metrics: metrics,
     };

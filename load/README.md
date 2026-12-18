@@ -1,9 +1,12 @@
 # Нагрузочное тестирование iNet (k6)
 
 Сценарии [k6](https://k6.io/) имитируют поведение пользователей iNet через
-nginx (`http://localhost`): вход, ленту, лайки, комментарии, посты с фото,
-профили, подписки, личные/групповые чаты и WebSocket-доставку. Node.js не
-требуется — достаточно одного бинарника `k6` (v2.x).
+nginx (`BASE_URL`, по умолчанию `http://localhost`): вход, ленту, лайки,
+комментарии, посты с фото, профили, подписки, личные/групповые чаты и
+WebSocket-доставку. Тот же сценарий можно направить на удалённый test-стенд,
+указав `--base-url http://host:port` (в bash) или `-BaseUrl http://host:port`
+(в PowerShell) — см. раздел «Удалённый test-стенд». Node.js не требуется —
+достаточно одного бинарника `k6` (v2.x).
 
 Два независимых режима:
 
@@ -28,7 +31,8 @@ nginx (`http://localhost`): вход, ленту, лайки, комментар
   - `winget install k6`;
   - портативный архив `k6-*-windows-amd64.zip` с GitHub Releases, папка с
     `k6.exe` добавлена в `PATH`.
-- Docker Compose. Для рекомендуемого изолированного сценария стек можно
+- Docker Compose и bash либо PowerShell для скриптов `load/run.sh` /
+  `load/run.ps1`. Для рекомендуемого изолированного сценария стек можно
   заранее не поднимать — `make load-stack-up` сам остановит локальный стек
   (его volumes сохранятся) и поднимет load-стек.
 
@@ -43,14 +47,19 @@ Kafka и метрики Prometheus/Grafana исчезают, а volumes лока
 Все команды выполняются из корня репозитория.
 
 ```bash
-make load-stack-up     # остановить локальный стек (данные сохраняются), поднять i-load + миграции
-make load-seed         # обязательно после load-stack-up: у load-стека пустые БД
-make load-smoke        # быстрая проверка: логин, лента, лайк, чат, профиль
-make load-average      # средняя нагрузка + метрики в Prometheus
-make load-stress       # максимальная нагрузка + метрики в Prometheus (отдельно от average)
-make load-stack-down   # удалить контейнеры и volumes i-load (только load-данные)
-make up                # вернуть локальный стек с прежними данными
+make load-stack-up       # остановить локальный стек (данные сохраняются), поднять i-load + миграции
+./load/run.sh seed       # обязательно после load-stack-up: у load-стека пустые БД
+./load/run.sh smoke      # быстрая проверка: логин, лента, лайк, чат, профиль
+./load/run.sh average    # средняя нагрузка + метрики в Prometheus
+./load/run.sh stress     # максимальная нагрузка + метрики в Prometheus (отдельно от average)
+make load-stack-down     # удалить контейнеры и volumes i-load (только load-данные)
+make up                  # вернуть локальный стек с прежними данными
 ```
+
+В PowerShell те же действия выполняются через `.\load\run.ps1 seed`, `smoke`,
+`average` и `stress`; запуск k6 вынесен в `load/run.sh` (bash) и
+`load/run.ps1` (PowerShell), а `Makefile` отвечает только за Docker Compose и
+служебные команды.
 
 Как это устроено:
 
@@ -66,14 +75,17 @@ make up                # вернуть локальный стек с преж�
 - Фиксированные `container_name` не конфликтуют, потому что локальный стек на
   время прогона останавливается.
 - В load-стеке nginx занимает порт 80, Prometheus — `127.0.0.1:9090`,
-  Grafana — `127.0.0.1:3000`; лимиты rate limiter и WebSocket уже подняты
-  через `docker-compose.loadtest.yaml`. Дашборд `iNet Load Test (k6)` —
-  в Grafana (`http://localhost:3000`) в папке `iNet`.
-- После `load-stack-up` обязательно выполните `make load-seed`: в новом стеке
-  пустые БД, а старый `load/data/latest.json` от локального стека не подойдёт
-  (логины вернут `401`). Повторный `load-stack-up` без `load-stack-down`
-  поднимает существующий load-стек с уже накопленными данными; для чистого
-  прогона сначала выполните `make load-stack-down`.
+  Grafana — `127.0.0.1:3000`. Через `docker-compose.loadtest.yaml` подняты
+  только IP-зависимые auth-лимиты `svc-sso`; per-user бизнес-лимиты и
+  `WSCONNS_PER_USER` остаются штатными (подробнее — в разделе «Лимиты и
+  `docker-compose.loadtest.yaml`»). Дашборд `iNet Load Test (k6)` — в Grafana
+  (`http://localhost:3000`) в папке `iNet`.
+- После `load-stack-up` обязательно выполните `./load/run.sh seed` (в
+  PowerShell — `.\load\run.ps1 seed`): в новом стеке пустые БД, а старый
+  `load/data/latest.json` от локального стека не подойдёт (логины вернут
+  `401`). Повторный `load-stack-up` без `load-stack-down` поднимает
+  существующий load-стек с уже накопленными данными; для чистого прогона
+  сначала выполните `make load-stack-down`.
 
 ## Быстрый старт на текущем локальном стеке (без изоляции)
 
@@ -81,16 +93,18 @@ make up                # вернуть локальный стек с преж�
 (сгенерированные данные останутся в его volumes):
 
 ```bash
-make load-up           # поднять IP-auth лимиты sso (per-user лимиты остаются штатными)
-make load-seed         # создать пул пользователей, постов и чатов
-make load-smoke        # быстрая проверка: логин, лента, лайк, чат, профиль
-make load-average      # средняя нагрузка + метрики в Prometheus
-make load-stress       # максимальная нагрузка + метрики в Prometheus
-make load-restore      # вернуть штатные лимиты
+make load-up             # поднять IP-auth лимиты sso (per-user лимиты остаются штатными)
+./load/run.sh seed       # создать пул пользователей, постов и чатов
+./load/run.sh smoke      # быстрая проверка: логин, лента, лайк, чат, профиль
+./load/run.sh average    # средняя нагрузка + метрики в Prometheus
+./load/run.sh stress     # максимальная нагрузка + метрики в Prometheus
+make load-restore        # вернуть штатные лимиты
 ```
 
-Цели `load-average`/`load-stress` отправляют метрики в Prometheus remote
-write (`http://localhost:9090/api/v1/write`).
+Скрипты для `average`/`stress` по умолчанию отправляют метрики в Prometheus
+remote write (`http://localhost:9090/api/v1/write`). Отключить запись можно
+флагом `--no-metrics` (в PowerShell — `-NoMetrics`), а указать другой адрес —
+через `--prometheus-url` / `-PrometheusUrl`.
 
 Без `-o experimental-prometheus-rw` сценарии тоже работают — отчёт остаётся в
 консоли и в `load/results/`. Для live-просмотра без Prometheus можно задать
@@ -100,7 +114,114 @@ write (`http://localhost:9090/api/v1/write`).
 по умолчанию отправляет у Trend-метрик только p99; чтобы в Grafana были p95 и
 p99, задайте `K6_PROMETHEUS_RW_TREND_STATS=avg,min,med,max,p(95),p(99)` и при
 необходимости `K6_PROMETHEUS_RW_SERVER_URL=http://localhost:9090/api/v1/write`
-(в make-целях `load-average`/`load-stress` это уже экспортировано).
+(скрипты `load/run.sh` и `load/run.ps1` выставляют эти переменные на время
+запуска k6 автоматически).
+
+## Удалённый test-стенд
+
+Сценарии не привязаны к Docker: все HTTP- и WebSocket-запросы идут на
+`BASE_URL` (по умолчанию `http://localhost`), а WS-адрес получается заменой
+`http` на `ws`. k6 запускается на локальной машине (или в CI), а не внутри
+compose. Для стенда по HTTP команды в bash выглядят так:
+
+```bash
+./load/run.sh seed --base-url http://192.168.1.10:8080 --users 30 --run-id test01
+./load/run.sh smoke --base-url http://192.168.1.10:8080 --seed-id test01
+./load/run.sh average --base-url http://192.168.1.10:8080 --seed-id test01 \
+    --no-metrics --vus 10 --duration 5m
+```
+
+В PowerShell:
+
+```powershell
+.\load\run.ps1 seed -BaseUrl http://192.168.1.10:8080 -Users 30 -RunId test01
+.\load\run.ps1 smoke -BaseUrl http://192.168.1.10:8080 -SeedId test01
+.\load\run.ps1 average -BaseUrl http://192.168.1.10:8080 -SeedId test01 `
+    -NoMetrics -Vus 10 -Duration 5m
+```
+
+Оба скрипта — равнозначные обёртки над `k6 run`: `load/run.sh` для
+bash/Git Bash/macOS/Linux и `load/run.ps1` для PowerShell (Windows PowerShell
+5.1 и PowerShell 7). Они сами переходят в корень репозитория, поэтому пути к
+seed-пулу и отчётам всегда корректны; примеры команд даны для запуска из
+корня.
+
+Для полного `stress.js` нужен пул на 300 пользователей (`--users 300` /
+`-Users 300`, значение по умолчанию). Флаг `--no-metrics` / `-NoMetrics`
+отключает запись k6-метрик в Prometheus для `average`/`stress`; при
+необходимости `--prometheus-url` / `-PrometheusUrl` указывает доступный
+Prometheus с remote-write receiver.
+
+Параметры скриптов:
+
+| bash (`run.sh`) | PowerShell (`run.ps1`) | По умолчанию | Назначение |
+| --- | --- | --- | --- |
+| `--base-url URL` | `-BaseUrl URL` | `$BASE_URL` или `http://localhost` | корень стенда |
+| `--users N` | `-Users N` | `$SEED_USERS` или `300` | число пользователей для `seed` |
+| `--run-id ID` | `-RunId ID` | случайный | идентификатор пула для `seed`; сохраняется в логинах `lt_<RUN_ID>_<n>` |
+| `--seed-id ID` | `-SeedId ID` | пусто (`latest.json`) | какой пул читают сценарии; на удалённом стенде указывайте явно |
+| `--vus N` | `-Vus N` | значение сценария | число VU для `smoke`/`average` |
+| `--duration D` | `-Duration D` | значение сценария | длительность `smoke`/`average` |
+| `--no-metrics` | `-NoMetrics` | включены для `average`/`stress` | отключить remote write |
+| `--prometheus-url URL` | `-PrometheusUrl URL` | `$K6_PROMETHEUS_RW_SERVER_URL` или `http://localhost:9090/api/v1/write` | URL Prometheus remote write |
+| `-- <args...>` | `-ExtraArgs "<args>"` | пусто | дополнительные флаги k6, например `-e MAX_VUS=50 -e WS_PAIRS=3` |
+| `-h`, `--help` | `-Help` | — | справка |
+
+Переменные окружения `K6` (путь к бинарнику k6), `BASE_URL`, `SEED_USERS` и
+`K6_PROMETHEUS_RW_SERVER_URL` используются как значения по умолчанию, если
+соответствующий параметр не передан.
+
+При ручном запуске без скриптов нужные параметры также передаются через `-e`:
+
+```bash
+k6 run -e BASE_URL=http://192.168.1.10:8080 -e SEED_ID=test01 \
+  -e VUS=10 -e DURATION=5m load/scenarios/average.js
+```
+
+Требования к удалённому стенду и ограничения:
+
+- `BASE_URL` должен быть корнем стенда с явной схемой (`http://host:port` или
+  `https://host`); путь, параметры и якорь не поддерживаются, поскольку
+  сценарии обращаются к `/api/*`, `/ws/` и `/media/*`. Для HTTPS WebSocket
+  автоматически использует `wss://`; сертификат должен быть доверенным на
+  машине, откуда запускается k6. Для HTTP трафик (включая пароли и токены)
+  не шифруется, поэтому стенд должен быть доступен только по доверенной
+  сети/firewall, а seed создаёт только синтетических пользователей.
+- На стенде должны быть применены миграции, работать БД, Redis, Kafka и
+  S3/MinIO, а nginx/ingress — проксировать `/api/*`, `/ws/` (с WebSocket
+  upgrade) и `/media/*`, а также принимать `POST /api/sso/register` для seed.
+- На время прогона поднимите на стенде только IP-зависимые auth-лимиты
+  `svc-sso` (как в `docker-compose.loadtest.yaml`): `RATE_LIMIT_AUTH_LOGIN_IP_*`,
+  `RATE_LIMIT_AUTH_REGISTER_IP_*`, `RATE_LIMIT_AUTH_REFRESH_IP_*` — например,
+  `60000` запросов в минуту и burst `2000`. Все VU и seed приходят с одного
+  IP машины с k6: со штатными значениями seed упрётся в регистрацию (20/мин,
+  burst 5), а одновременный логин/refresh VU — в IP-лимиты. Per-user лимиты
+  (`read`/`write`/`content`/`heavy`/`public_read`), `auth_login_key` и
+  `WSCONNS_PER_USER` не меняйте — сценарии проверяют их штатную конфигурацию.
+  После прогона верните значения стенда обратно; если доступ к стенду
+  ограничен firewall/allowlist, разрешите IP машины с k6.
+- `./load/run.sh seed` (или `.\load\run.ps1 seed`) создаёт пул на указанном
+  `BASE_URL` и сохраняет его локально в `load/data/seed-<RUN_ID>.json` и
+  `load/data/latest.json`. Сценарии должны запускаться с тем же `BASE_URL` и
+  `--seed-id <RUN_ID>` / `-SeedId <RUN_ID>`: пул от другого стенда или
+  локального стека не подойдёт (логины вернут `401`). `latest.json`
+  перезаписывается каждым seed, поэтому для удалённых прогонов указывайте
+  seed id явно, чтобы не перепутать пулы.
+- Автоматической очистки данных на удалённом стенде нет: seed добавляет
+  пользователей, посты, чаты и медиа. Используйте выделенный test-стенд или
+  уникальный `RUN_ID` для каждого прогона; на общем стенде согласуйте окно
+  прогона и способ сброса данных.
+- Серверные метрики (rate limiting, latency и т.п.) находятся в
+  Prometheus/Grafana удалённого стенда. Сценарии `average`/`stress` по
+  умолчанию отправляют k6-метрики на локальный
+  `http://localhost:9090/api/v1/write`; для удалённого прогона либо отключите
+  запись флагом `--no-metrics` / `-NoMetrics`, либо укажите доступный
+  Prometheus с remote-write receiver через `--prometheus-url` /
+  `-PrometheusUrl` (или `K6_PROMETHEUS_RW_SERVER_URL`). Не открывайте
+  remote-write endpoint в публичную сеть. Дашборд `inet-loadtest` показывает
+  только те метрики, которые есть в выбранном Prometheus.
+- Текстовый и JSON-отчёты в `load/results/` содержат `base_url` и
+  `seed_run_id` в `config`, чтобы отличать прогоны разных стендов.
 
 ## Сценарии
 
@@ -120,18 +241,22 @@ p99, задайте `K6_PROMETHEUS_RW_TREND_STATS=avg,min,med,max,p(95),p(99)` �
 | `RUN_ID` | случайный | идентификатор прогона в логинах; повторный запуск с тем же `RUN_ID` переиспользует существующих пользователей |
 | `SEED_LOG_EVERY` | `10` | как часто печатать прогресс |
 
-`make load-seed` передаёт `USERS=$(SEED_USERS)` (по умолчанию `SEED_USERS=300`).
-Для быстрой проверки `smoke`/`average` достаточно 30 пользователей:
-`SEED_USERS=30 make load-seed`. Учтите, что пул должен быть не меньше числа
-VU сценария — иначе сценарий завершится ошибкой при старте.
+Скрипты `load/run.sh seed` / `load/run.ps1 seed` по умолчанию создают 300
+пользователей (`--users` / `-Users`, либо переменная `SEED_USERS`). Для
+быстрой проверки `smoke`/`average` достаточно 30 пользователей:
+`./load/run.sh seed --users 30` или `.\load\run.ps1 seed -Users 30`. Учтите,
+что пул должен быть не меньше числа VU сценария — иначе сценарий завершится
+ошибкой при старте.
 
 `seed` регистрирует пользователей через `POST /api/sso/register`, поэтому
-запускайте его на стеке с поднятым override (`load-stack-up`/`load-up`):
-на штатном локальном стеке регистрация упрётся в `RATE_LIMIT_AUTH_REGISTER_IP_*`
-(20/мин, burst 5).
+запускайте его на стеке с поднятым override (`load-stack-up`/`load-up`) или
+на удалённом стенде с поднятыми IP-auth-лимитами `svc-sso` (см. раздел
+«Удалённый test-стенд»): на штатном локальном стеке регистрация упрётся в
+`RATE_LIMIT_AUTH_REGISTER_IP_*` (20/мин, burst 5).
 
 Сценарии по умолчанию читают `load/data/latest.json`; другой пул можно выбрать
-через `-e SEED_ID=<RUN_ID>`. В изолированном load-стеке после
+через `--seed-id <RUN_ID>` / `-SeedId <RUN_ID>` (или `-e SEED_ID=<RUN_ID>` при
+ручном запуске k6). В изолированном load-стеке после
 `make load-stack-down` пользователи и контент исчезают вместе с volumes
 `i-load_*`. В общем локальном стеке каждый новый `RUN_ID` добавляет
 пользователей в его базы — данные переживают перезапуск контейнеров; полный
@@ -182,9 +307,11 @@ WebSocket-пары), `WS_INTERVAL_MS`, `WS_SESSION_MS`.
 `RAMP2`, `RAMP3`, `HOLD`, `RAMP_DOWN`.
 
 Пул должен быть не меньше `MAX_VUS`: при 300 VU нужно 300 пользователей
-(`make load-seed` по умолчанию создаёт 300). Если пул меньше, `stress.js`
-останавливается с ошибкой и подсказкой, как пересоздать пул; для больших
-прогонов увеличьте `SEED_USERS` и `MAX_VUS` вместе.
+(`load/run.sh seed` / `load/run.ps1 seed` по умолчанию создают 300). Если пул
+меньше, `stress.js` останавливается с ошибкой и подсказкой, как пересоздать
+пул; для больших прогонов увеличьте число пользователей seed (`--users` /
+`-Users`) и `MAX_VUS` (через `-- -e MAX_VUS=...` / `-ExtraArgs "-e MAX_VUS=..."`)
+вместе.
 
 ## Лимиты и `docker-compose.loadtest.yaml`
 
@@ -233,25 +360,30 @@ output `experimental-prometheus-rw` помечен как устаревающи
 - В Prometheus метрики k6 лежат с префиксом `k6_` (например,
   `k6_http_req_duration_p95{service="feed"}`, `k6_vus`), дашборд —
   `grafana/dashboards/inet-loadtest.json` (uid `inet-loadtest`). Панели p95
-  требуют `K6_PROMETHEUS_RW_TREND_STATS` (см. выше; в make-целях уже задан).
+  требуют `K6_PROMETHEUS_RW_TREND_STATS` (см. выше; скрипты запуска уже
+  задают его на время прогона).
 
 ## Полезные замечания
 
 - `average.js` и `stress.js` не стоит запускать одновременно: они делят
   ресурсы Docker-стека и испортят замеры. Запускайте по очереди.
-- Все пути к `load/data/` и `load/results/` в `seed.js`/сценариях рассчитаны
-  на запуск из корня репозитория (как в make-целях). Если запускать из
-  `load/`, файлы отчётов уйдут в `load/load/results/`.
+- Скрипты `load/run.sh` / `load/run.ps1` сами переходят в корень репозитория,
+  поэтому `load/data/` и `load/results/` всегда создаются в правильных местах.
+  При ручном запуске `k6 run ...` без скриптов запускайте его из корня: иначе
+  файлы отчётов уйдут в другой каталог (например, `load/load/results/`).
 - Логины и пароли тестовых пользователей лежат в `load/data/*.json`; в
   репозиторий они не коммитятся (`.gitignore`).
 - `429` в прогоне — признак того, что забыли `make load-stack-up` (или
-  `make load-up` при прогоне на локальном стеке) либо превысили поднятые
-  лимиты; `ws_connect_failures` — то же самое для WebSocket.
+  `make load-up` при локальном прогоне), не подняли IP-auth-лимиты на
+  удалённом стенде либо превысили штатные per-user/WS-лимиты;
+  `ws_connect_failures` — то же самое для WebSocket.
 - `load/data/latest.json` — пул последнего `seed`. После `load-stack-up` или
   `load-stack-down` он может ссылаться на уже удалённый стек, поэтому после
-  поднятия нового стека всегда запускайте `make load-seed`.
+  поднятия нового стека всегда запускайте `./load/run.sh seed` (или
+  `.\load\run.ps1 seed`).
 - Метрики в Prometheus не появились: проверьте, что Prometheus пересоздан
   после добавления `--web.enable-remote-write-receiver`
-  (`make load-stack-up`/`make load-up`), и что
-  `K6_PROMETHEUS_RW_SERVER_URL` (по умолчанию
-  `http://localhost:9090/api/v1/write`) доступен с хоста.
+  (`make load-stack-up`/`make load-up`), что не передан `--no-metrics` /
+  `-NoMetrics`, и что `K6_PROMETHEUS_RW_SERVER_URL` (по умолчанию
+  `http://localhost:9090/api/v1/write`, либо `--prometheus-url` /
+  `-PrometheusUrl`) доступен с хоста.

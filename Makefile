@@ -3,17 +3,6 @@ COMPOSE ?= docker compose --project-name $(PROJECT_NAME) -f docker-compose.yaml
 COMPOSE_LOAD ?= $(COMPOSE) -f docker-compose.loadtest.yaml
 PROJECT_LOAD ?= $(PROJECT_NAME)-load
 COMPOSE_LOADSTACK ?= docker compose --project-name $(PROJECT_LOAD) -f docker-compose.yaml -f docker-compose.loadtest.yaml
-K6 ?= k6
-# Размер seed-пула: 1 VU = 1 уникальный пользователь. 300 покрывает stress.js
-# (MAX_VUS=300); для быстрых average/smoke достаточно SEED_USERS=30.
-SEED_USERS ?= 300
-# k6 Prometheus remote write по умолчанию отдаёт только p99 у Trend-метрик;
-# для панелей p95/p99 дашборда inet-loadtest экспортируем набор статистик.
-K6_PROMETHEUS_RW_TREND_STATS ?= avg,min,med,max,p(95),p(99)
-K6_PROMETHEUS_RW_SERVER_URL ?= http://localhost:9090/api/v1/write
-export K6_PROMETHEUS_RW_TREND_STATS
-export K6_PROMETHEUS_RW_SERVER_URL
-GOPROXY ?= https://proxy.golang.org,direct
 PROMETHEUS_IMAGE ?= prom/prometheus:v3.5.0
 ALERTMANAGER_IMAGE ?= prom/alertmanager:v0.35.1
 
@@ -24,12 +13,6 @@ up:
 up-no-build:
 	$(COMPOSE) up -d --no-build
 	$(COMPOSE) restart nginx
-
-build:
-	$(COMPOSE) build --build-arg GOPROXY=$(GOPROXY)
-
-build-migrate:
-	$(COMPOSE) --profile migrate build --build-arg GOPROXY=$(GOPROXY)
 
 # nginx читает bind-mount конфиг только при старте/reload.
 reload-nginx:
@@ -42,9 +25,10 @@ down:
 down-v:
 	$(COMPOSE) down -v
 
-# Нагрузочные прогоны k6 (см. load/README.md). load-up поднимает IP-зависимые
-# auth-лимиты svc-sso в текущем локальном стеке; per-user лимиты остаются
-# штатными. load-restore возвращает штатную конфигурацию.
+# Нагрузочные прогоны k6 запускаются скриптами load/run.sh или load/run.ps1
+# (см. load/README.md). load-up поднимает IP-зависимые auth-лимиты svc-sso в
+# текущем локальном стеке; per-user лимиты остаются штатными. load-restore
+# возвращает штатную конфигурацию.
 load-up:
 	$(COMPOSE_LOAD) up -d sso-app feed-app chat-app profile-app media-app
 	$(COMPOSE_LOAD) restart nginx
@@ -73,18 +57,6 @@ load-stack-migrate:
 
 load-stack-down:
 	$(COMPOSE_LOADSTACK) down -v --remove-orphans
-
-load-seed:
-	$(K6) run -e USERS=$(SEED_USERS) load/seed.js
-
-load-smoke:
-	$(K6) run load/scenarios/smoke.js
-
-load-average:
-	$(K6) run -o experimental-prometheus-rw load/scenarios/average.js
-
-load-stress:
-	$(K6) run -o experimental-prometheus-rw load/scenarios/stress.js
 
 migrate-sso:
 	$(COMPOSE) --profile migrate build sso-db-migrate

@@ -63,21 +63,27 @@ Prometheus `9090`, Alertmanager `9093`, Grafana `3000`, метрики серв�
 volumes: после прогона он удаляется вместе с данными, не затрагивая локальный стек.
 
 ```bash
-make load-stack-up     # остановить локальный стек (данные сохранятся), поднять i-load + миграции
-make load-seed         # обязательно: у load-стека пустые БД
-make load-smoke        # быстрая проверка
-make load-average      # средняя нагрузка
-make load-stress       # максимальная нагрузка
-make load-stack-down   # удалить load-стек вместе с volumes i-load_* (локальные данные целы)
-make up                # вернуть локальный стек с прежними данными
+make load-stack-up      # остановить локальный стек (данные сохранятся), поднять i-load + миграции
+./load/run.sh seed      # обязательно: у load-стека пустые БД; PowerShell: .\load\run.ps1 seed
+./load/run.sh smoke     # быстрая проверка
+./load/run.sh average   # средняя нагрузка
+./load/run.sh stress    # максимальная нагрузка
+make load-stack-down    # удалить load-стек вместе с volumes i-load_* (локальные данные целы)
+make up                 # вернуть локальный стек с прежними данными
 ```
+
+Прогоны k6 вынесены в два равнозначных скрипта: `load/run.sh` (bash) и
+`load/run.ps1` (PowerShell). В примере выше используется `.sh`; в PowerShell
+укажите `.\load\run.ps1` и те же действия (`seed`, `smoke`, `average`,
+`stress`), например `.\load\run.ps1 average -BaseUrl http://host:port -NoMetrics`.
 
 `average` и `stress` — независимые сценарии: каждый запускается отдельно,
 пишет отчёт в `load/results/` и отправляет метрики в Prometheus (дашборд
-`iNet Load Test (k6)` в Grafana, `http://localhost:3000`). Если нужно прогнать
+`iNet Load Test (k6)` в Grafana, `http://localhost:3000`; отключается флагом
+`--no-metrics` в bash или `-NoMetrics` в PowerShell). Если нужно прогнать
 сценарии прямо на текущем локальном стеке (данные останутся в его volumes),
-есть `make load-up` / `make load-restore`. Подробности, параметры и ограничения —
-в [`load/README.md`](load/README.md).
+есть `make load-up` / `make load-restore`. Подробности, параметры удалённого
+test-стенда и ограничения — в [`load/README.md`](load/README.md).
 
 ## Документация
 
