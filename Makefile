@@ -120,6 +120,9 @@ check-alerts:
 	docker run --rm -v "$(CURDIR)/prometheus:/etc/prometheus:ro" --workdir /etc/prometheus/tests --entrypoint promtool $(PROMETHEUS_IMAGE) test rules platform_test.yml dependencies_test.yml services_test.yml
 	docker run --rm -v "$(CURDIR)/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro" -v "$(CURDIR)/alertmanager/templates:/etc/alertmanager/templates:ro" --entrypoint amtool $(ALERTMANAGER_IMAGE) check-config /etc/alertmanager/alertmanager.yml
 
+check-agents:
+	bash scripts/check-agents.sh
+
 # ---------- Local Kubernetes ----------
 # Full local stack in Kubernetes using k8s/base + k8s/overlays/local.
 # Requirements: kubectl and a local cluster (Docker Desktop Kubernetes or kind).
