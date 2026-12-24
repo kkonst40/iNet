@@ -29,3 +29,7 @@ load/data/*
 !load/data/.gitkeep
 load/results/*
 !load/results/.gitkeep
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/

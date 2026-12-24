@@ -9,7 +9,7 @@ iNet — социальная сеть с лентой постов, чатам�
 - **Лента** (`svc-feed`) — посты с фотографиями, комментарии с ответами, лайки, подписки.
 - **Чаты** (`svc-chat`) — личные и групповые чаты, текстовые сообщения, изображения и документы, пересылка сообщений, WebSocket-доставка в реальном времени.
 - **Медиа** (`svc-media`) — загрузка изображений и вложений в S3-совместимое хранилище, привязка к постам и сообщениям.
-- **Веб-клиент** (`pages/`) — HTML/JS-интерфейс: вход, регистрация, лента, чат, профили, подписки.
+- **Веб-клиент** (`frontend/`) — SPA на React + TypeScript (Vite): вход, регистрация, лента, чат, профили, подписки.
 
 ## Стек
 
@@ -19,7 +19,7 @@ iNet — социальная сеть с лентой постов, чатам�
 - **Кэш и Pub/Sub:** Redis
 - **События:** Apache Kafka
 - **Хранилище файлов:** MinIO (S3 API)
-- **Frontend и прокси:** nginx, HTML/JavaScript
+- **Frontend и прокси:** nginx, React, TypeScript, Vite
 - **Запуск и CI:** Docker Compose, GitHub Actions
 
 ## Запуск
@@ -42,7 +42,7 @@ make up
 docker compose up -d --build
 ```
 
-`docker-compose.yaml` публикует порты сервисов для прямой отладки, но только на
+Локальный `docker-compose.yaml` публикует порты сервисов для прямой отладки, но только на
 `127.0.0.1`: HTTP-порты приложений `8080`–`8084`, gRPC `50051`/`50052`,
 PostgreSQL `5432`–`5436`, Redis `6379`–`6383`, Kafka `9092`, Kafka UI `9000`,
 Prometheus `9090`, Alertmanager `9093`, Grafana `3000`, метрики сервисов
@@ -50,9 +50,11 @@ Prometheus `9090`, Alertmanager `9093`, Grafana `3000`, метрики серв�
 порту `80` — после старта приложение открывается по адресу
 **http://localhost** (и по LAN-IP компьютера с других устройств, если firewall
 разрешает входящий TCP `80`). Внутри Docker-сети все HTTP-сервисы слушают
-`8080`, а gRPC — `50051`. Применить миграции БД можно командой `make migrate`,
-остановить стек — `make down` (volumes сохраняются) или `make down-v` (удалить
-и данные).
+`8080`, а gRPC — `50051`. Образ `nginx` собирается из `frontend/` вместе с
+React-клиентом, поэтому Node.js на хосте не требуется; после изменения
+исходников фронтенда пересоберите образ (`make up`). Применить миграции БД
+можно командой `make migrate`, остановить стек — `make down` (volumes
+сохраняются) или `make down-v` (удалить и данные).
 
 ### Нагрузочное тестирование
 
@@ -94,3 +96,4 @@ test-стенда и ограничения — в [`load/README.md`](load/READM
 - [`docs/user-events.md`](docs/user-events.md) — события `svc-sso`
 - [`docs/profile-events.md`](docs/profile-events.md) — события `svc-profile`
 - README сервисов: [`svc-sso`](svc-sso/README.md), [`svc-chat`](svc-chat/README.md), [`svc-feed`](svc-feed/README.md), [`svc-profile`](svc-profile/README.md), [`svc-media`](svc-media/README.md)
+- [`frontend/README.md`](frontend/README.md) — React + TypeScript клиент: команды, маршруты, сборка и nginx

@@ -6,14 +6,17 @@
 services:
   nginx:
     container_name: nginx
-    image: nginx:1.31.11-alpine
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
     restart: always
     ports:
       - "80:80"
-    # После изменения pages/nginx.conf: make reload-nginx
+    # Конфиг bind-mount'ится для make reload-nginx; статика React-клиента
+    # собирается внутри образа (make up / docker compose up --build).
+    # После изменения frontend/nginx.conf: make reload-nginx
     volumes:
-      - ./pages/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./pages:/usr/share/nginx/pages:ro
+      - ./frontend/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       sso-app:
         condition: service_started
