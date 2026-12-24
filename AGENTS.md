@@ -4,7 +4,7 @@
 
 ## Проект
 
-iNet — социальная сеть: пять независимых Go-сервисов, веб-клиент и инфраструктура. Docker Compose используется только для локальной разработки и нагрузочных прогонов; прод и препрод разворачиваются в Kubernetes.
+iNet — социальная сеть: пять независимых Go-сервисов, веб-клиент и инфраструктура. Docker Compose используется для локальной разработки и нагрузочных прогонов; Kubernetes — для локального кластера (`k8s/`) и прод/препрода.
 
 | Каталог | Ответственность | Документация |
 | --- | --- | --- |
@@ -14,6 +14,7 @@ iNet — социальная сеть: пять независимых Go-се�
 | `svc-chat/` | Личные и групповые чаты, сообщения, вложения, WebSocket | [AGENTS.md](svc-chat/AGENTS.md), [README.md](svc-chat/README.md) |
 | `svc-media/` | Загрузка и обработка фото постов и вложений чата (S3/MinIO) | [AGENTS.md](svc-media/AGENTS.md), [README.md](svc-media/README.md) |
 | `frontend/` | React + TypeScript SPA (Vite), стили страниц и `nginx.conf` (проксирование `/api/*`, `/ws`, `/media/`) | [AGENTS.md](frontend/AGENTS.md), [README.md](frontend/README.md) |
+| `k8s/` | Kustomize-манифесты локального Kubernetes: инфраструктура, 5 сервисов, nginx, Job-ы миграций/топиков, опциональная наблюдаемость | [AGENTS.md](k8s/AGENTS.md), [README.md](k8s/README.md) |
 | `load/` | Нагрузочные k6-сценарии: seed-пул, средняя (`average.js`) и максимальная (`stress.js`) нагрузка, скрипты запуска `run.sh`/`run.ps1`, отчёты и метрики для Grafana | [README.md](load/README.md) |
 | `docs/` | Общие контракты: [logging.md](docs/logging.md), [metrics.md](docs/metrics.md), [rate-limiting.md](docs/rate-limiting.md), [user-events.md](docs/user-events.md), [profile-events.md](docs/profile-events.md) | — |
 | `kafka/`, `prometheus/`, `grafana/`, `alertmanager/` | Топики, метрики/алерты, дашборды | — |
@@ -33,6 +34,12 @@ make lint              # golangci-lint во всех сервисах
 make check-alerts      # проверка конфигов Prometheus/Alertmanager
 make reload-nginx      # после правки frontend/nginx.conf
 make frontend-check    # lint + typecheck + build фронтенда в контейнере Node
+make k8s-kind-cluster  # локальный kind-кластер inet (NodePort 30080; kindest/node:v1.32.0)
+make k8s-kind-up       # собрать/загрузить образы и выкатить стек в kind
+make k8s-up            # то же для Docker Desktop Kubernetes (локальные образы)
+make k8s-status        # pod-ы, service-ы, PVC и Job-ы в namespace inet
+make k8s-logs          # логи pod-ов inet
+make k8s-down          # удалить namespace inet и его данные
 make load-stack-up     # изолированный load-стек i-load (локальный стек стоп без -v) + миграции
 ./load/run.sh seed     # пул пользователей/постов/чатов для k6 (нужен после load-stack-up); PowerShell: .\load\run.ps1 seed
 ./load/run.sh smoke    # быстрая проверка, затем average / stress (те же скрипты run.sh/run.ps1)
@@ -65,7 +72,7 @@ go run ./cmd/server
 - Наблюдаемость: только `log/slog` и `audit.Success` для успешных бизнес-действий; стандартный `log` и `fmt.Print*` в runtime-коде не использовать. Не логируй пароли, токены, тела запросов/ответов, тексты сообщений и персональные данные. Метрики — отдельный HTTP-сервер `METRICS_PORT` с `/metrics` (см. [docs/logging.md](docs/logging.md), [docs/metrics.md](docs/metrics.md)).
 - Нагрузочные сценарии — в `load/` (k6, без Node.js), запуск прогонов — через `load/run.sh` или `load/run.ps1` (параметр `BASE_URL` направляет их на удалённый стенд, см. `load/README.md`); модель нагрузки — «1 VU = 1 уникальный пользователь из seed-пула» (seed по умолчанию создаёт 300 пользователей и покрывает `MAX_VUS=300`), per-user лимиты в прогонах остаются штатными. Локальный override `docker-compose.loadtest.yaml` поднимает только IP-зависимые auth-лимиты `svc-sso` (`auth_login_ip`/`auth_register_ip`/`auth_refresh_ip`), так как все локальные k6-запросы идут с одного IP. Рекомендуемый путь — изолированный проект `i-load` (`make load-stack-up`/`load-stack-down`, свои volumes `i-load_*`, удаляются `down -v` без затрагивания локальных данных); альтернатива — прогон на текущем локальном стеке через `make load-up`/`load-restore`. k6 пишет метрики в Prometheus через remote write (`--web.enable-remote-write-receiver` в compose) и дашборд `inet-loadtest`; три независимых запуска: `smoke`, `average`, `stress`.
 - Миграции: только новый нумерованный файл в `svc-*/migrations/` (встроены через `migrations/embed.go`); уже применённые миграции не редактировать.
-- Секреты, токены и `.env` в репозиторий не коммитить.
+- Секреты, токены и `.env` в репозиторий не коммитить (включая `k8s/overlays/local/secrets.env`; в git только `secrets.env.example`).
 
 ## Актуальность AGENTS.md
 

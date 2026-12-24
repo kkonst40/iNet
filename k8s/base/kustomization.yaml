@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - configmaps.yaml
+  - infra/postgres.yaml
+  - infra/redis.yaml
+  - infra/kafka.yaml
+  - infra/minio.yaml
+  - jobs/kafka-init.yaml
+  - jobs/migrations.yaml
+  - apps/sso.yaml
+  - apps/chat.yaml
+  - apps/feed.yaml
+  - apps/profile.yaml
+  - apps/media.yaml
+  - apps/nginx.yaml
+
+configMapGenerator:
+  - name: nginx-config
+    files:
+      - nginx/nginx.conf
+    options:
+      labels:
+        app.kubernetes.io/part-of: inet
+        inet/layer: config
+  - name: kafka-init-files
+    files:
+      - ../../kafka/init-topics.sh
+      - ../../kafka/topics.txt
+    options:
+      labels:
+        app.kubernetes.io/part-of: inet
+        inet/layer: config

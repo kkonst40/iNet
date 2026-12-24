@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: inet
+
+resources:
+  - ../../base
+
+# Local-only secrets. The real file is ignored by git; copy it from the
+# checked-in example before deploying:
+#   cp k8s/overlays/local/secrets.env.example k8s/overlays/local/secrets.env
+secretGenerator:
+  - name: inet-secrets
+    envs:
+      - secrets.env
+    options:
+      labels:
+        app.kubernetes.io/part-of: inet
+        inet/layer: config
+
+patches:
+  - target:
+      kind: Service
+      name: nginx
+    patch: |-
+      - op: replace
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30080
