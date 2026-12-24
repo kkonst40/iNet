@@ -1,6 +1,6 @@
 # iNet
 
-iNet — социальная сеть с лентой постов, чатами, профилями пользователей и загрузкой медиа. Проект состоит из пяти Go-сервисов, веб-клиента и инфраструктуры, которые запускаются вместе через Docker Compose.
+iNet — социальная сеть с лентой постов, чатами, профилями пользователей и загрузкой медиа. Проект состоит из пяти Go-сервисов, веб-клиента и инфраструктуры, которые запускаются вместе через Docker Compose или локальный Kubernetes.
 
 ## Функционал
 
@@ -20,7 +20,7 @@ iNet — социальная сеть с лентой постов, чатам�
 - **События:** Apache Kafka
 - **Хранилище файлов:** MinIO (S3 API)
 - **Frontend и прокси:** nginx, React, TypeScript, Vite
-- **Запуск и CI:** Docker Compose, GitHub Actions
+- **Запуск и CI:** Docker Compose, Kubernetes (Kustomize), GitHub Actions
 
 ## Запуск
 
@@ -33,8 +33,8 @@ for s in svc-sso svc-chat svc-feed svc-profile svc-media; do cp "$s/.env.example
 
 ### Локальный запуск
 
-Docker Compose используется только для локальной разработки и нагрузочных
-прогонов; прод и препрод разворачиваются в Kubernetes.
+Docker Compose используется для локальной разработки и нагрузочных
+прогонов; Kubernetes — для локального кластера и прод/препрода.
 
 ```bash
 make up
@@ -55,6 +55,33 @@ React-клиентом, поэтому Node.js на хосте не требуе
 исходников фронтенда пересоберите образ (`make up`). Применить миграции БД
 можно командой `make migrate`, остановить стек — `make down` (volumes
 сохраняются) или `make down-v` (удалить и данные).
+
+### Локальный Kubernetes
+
+В `k8s/` лежат Kustomize-манифесты всего стека: 5 сервисов, nginx, пять
+PostgreSQL, пять Redis, Kafka, MinIO и Job-ы `kafka-init`/миграций. Нужны
+`kubectl` и локальный кластер: встроенный Kubernetes в Docker Desktop либо
+`kind`. Приложение публикуется через NodePort **http://localhost:30080**
+(или `make k8s-port-forward` → `http://localhost:8080`).
+
+```bash
+# Вариант 1: Docker Desktop Kubernetes включён (контекст docker-desktop)
+make k8s-up
+
+# Вариант 2: kind (создаёт кластер inet с пробросом порта 30080)
+make k8s-kind-cluster
+make k8s-kind-up
+
+make k8s-status
+make k8s-observability-up   # опционально: Prometheus, Alertmanager, Grafana (порт-форварды см. k8s/README.md)
+make k8s-down          # удалить namespace inet вместе с PVC
+make k8s-kind-down     # удалить kind-кластер
+```
+
+Секреты локального overlay лежат в `k8s/overlays/local/secrets.env`
+(игнорируется git; шаблон — `secrets.env.example`, `make k8s-secrets`
+создаёт файл при отсутствии). Подробности, состав манифестов и ограничения
+— в [`k8s/README.md`](k8s/README.md).
 
 ### Нагрузочное тестирование
 
@@ -97,3 +124,4 @@ test-стенда и ограничения — в [`load/README.md`](load/READM
 - [`docs/profile-events.md`](docs/profile-events.md) — события `svc-profile`
 - README сервисов: [`svc-sso`](svc-sso/README.md), [`svc-chat`](svc-chat/README.md), [`svc-feed`](svc-feed/README.md), [`svc-profile`](svc-profile/README.md), [`svc-media`](svc-media/README.md)
 - [`frontend/README.md`](frontend/README.md) — React + TypeScript клиент: команды, маршруты, сборка и nginx
+- [`k8s/README.md`](k8s/README.md) — локальный Kubernetes: kind/Docker Desktop, манифесты, команды и ограничения

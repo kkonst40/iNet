@@ -33,3 +33,6 @@ load/results/*
 # Frontend dependencies and build output
 frontend/node_modules/
 frontend/dist/
+
+# Local Kubernetes overlay secrets
+k8s/overlays/local/secrets.env

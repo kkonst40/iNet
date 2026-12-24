@@ -1,0 +1,12 @@
+# kind cluster with NodePort 30080 exposed on the host.
+# Create with a Kubernetes version that still supports cgroup v1
+# (Docker Desktop/WSL2 may use cgroup v1):
+#   kind create cluster --name inet --image kindest/node:v1.32.0 --config k8s/kind-config.yaml
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 30080
+        protocol: TCP
