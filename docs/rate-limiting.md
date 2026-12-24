@@ -104,7 +104,7 @@ Redis отложены (см. «План миграции»). Раздел «К�
 
 ### Уровень 1: nginx
 
-`pages/nginx.conf` получает `limit_req_zone`/`limit_conn_zone` по
+`frontend/nginx.conf` получает `limit_req_zone`/`limit_conn_zone` по
 `$binary_remote_addr` (если перед nginx появится внешний балансировщик —
 настроить `real_ip` только на доверенный адрес). 429 от nginx отдаётся в
 формате API (`error_kind: rate_limited`) с `Retry-After`.

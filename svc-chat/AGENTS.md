@@ -53,4 +53,4 @@ go run ./cmd/server
 
 ## Синхронизация с кодом
 
-Источники истины: [README.md](README.md), [docs/profile-events.md](../docs/profile-events.md), `proto/profile.proto`, `docker-compose.yaml`, `pages/nginx.conf`, `kafka/topics.txt`. При изменении команд, структуры, контрактов или инвариантов обнови этот файл (и вынесенный `docs/*.md`, если раздел туда вынесен); общие правила — в [корневом AGENTS.md](../AGENTS.md).
+Источники истины: [README.md](README.md), [docs/profile-events.md](../docs/profile-events.md), `proto/profile.proto`, `docker-compose.yaml`, `frontend/nginx.conf`, `kafka/topics.txt`. При изменении команд, структуры, контрактов или инвариантов обнови этот файл (и вынесенный `docs/*.md`, если раздел туда вынесен); общие правила — в [корневом AGENTS.md](../AGENTS.md).

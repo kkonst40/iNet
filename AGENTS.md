@@ -13,7 +13,7 @@ iNet — социальная сеть: пять независимых Go-се�
 | `svc-feed/` | Подписки, лента, посты, лайки, комментарии | [AGENTS.md](svc-feed/AGENTS.md), [README.md](svc-feed/README.md) |
 | `svc-chat/` | Личные и групповые чаты, сообщения, вложения, WebSocket | [AGENTS.md](svc-chat/AGENTS.md), [README.md](svc-chat/README.md) |
 | `svc-media/` | Загрузка и обработка фото постов и вложений чата (S3/MinIO) | [AGENTS.md](svc-media/AGENTS.md), [README.md](svc-media/README.md) |
-| `pages/` | HTML/JS-клиент и `nginx.conf` (проксирование `/api/*`, `/ws`, `/media/`) | — |
+| `frontend/` | React + TypeScript SPA (Vite), стили страниц и `nginx.conf` (проксирование `/api/*`, `/ws`, `/media/`) | [AGENTS.md](frontend/AGENTS.md), [README.md](frontend/README.md) |
 | `load/` | Нагрузочные k6-сценарии: seed-пул, средняя (`average.js`) и максимальная (`stress.js`) нагрузка, скрипты запуска `run.sh`/`run.ps1`, отчёты и метрики для Grafana | [README.md](load/README.md) |
 | `docs/` | Общие контракты: [logging.md](docs/logging.md), [metrics.md](docs/metrics.md), [rate-limiting.md](docs/rate-limiting.md), [user-events.md](docs/user-events.md), [profile-events.md](docs/profile-events.md) | — |
 | `kafka/`, `prometheus/`, `grafana/`, `alertmanager/` | Топики, метрики/алерты, дашборды | — |
@@ -31,7 +31,8 @@ make migrate           # все сервисы; или make migrate-sso / -chat 
 make test-integration  # интеграционные тесты всех сервисов (нужен Docker)
 make lint              # golangci-lint во всех сервисах
 make check-alerts      # проверка конфигов Prometheus/Alertmanager
-make reload-nginx      # после правки pages/nginx.conf
+make reload-nginx      # после правки frontend/nginx.conf
+make frontend-check    # lint + typecheck + build фронтенда в контейнере Node
 make load-stack-up     # изолированный load-стек i-load (локальный стек стоп без -v) + миграции
 ./load/run.sh seed     # пул пользователей/постов/чатов для k6 (нужен после load-stack-up); PowerShell: .\load\run.ps1 seed
 ./load/run.sh smoke    # быстрая проверка, затем average / stress (те же скрипты run.sh/run.ps1)

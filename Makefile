@@ -15,9 +15,15 @@ up-no-build:
 	$(COMPOSE) restart nginx
 
 # nginx читает bind-mount конфиг только при старте/reload.
+# После правки frontend/nginx.conf: make reload-nginx.
 reload-nginx:
 	$(COMPOSE) exec -T nginx nginx -t
 	$(COMPOSE) exec -T nginx nginx -s reload
+
+# Проверки фронтенда в контейнере Node (на хосте Node.js не обязателен).
+# В CI те же команды выполняются напрямую через setup-node.
+frontend-check:
+	docker run --rm -v "$(CURDIR)/frontend:/app" -w /app node:24-alpine sh -c "npm ci && npm run lint && npm run typecheck && npm run build"
 
 down:
 	$(COMPOSE) down
