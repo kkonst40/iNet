@@ -1,0 +1,74 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Optional observability overlay. Inherits the local base overlay (namespace,
+# inet-secrets, core services) and adds Prometheus, Alertmanager and Grafana.
+# Apply after the core stack is running:
+#   make k8s-observability-up
+
+namespace: inet
+
+resources:
+  - ../local
+  - prometheus.yaml
+  - alertmanager.yaml
+  - grafana.yaml
+
+configMapGenerator:
+  - name: prometheus-config
+    files:
+      - prometheus.yml=../../../prometheus/prometheus.yml
+    options:
+      labels:
+        app.kubernetes.io/part-of: inet
+        inet/layer: observability
+  - name: prometheus-rules
+    files:
+      - dependencies.yml=../../../prometheus/rules/dependencies.yml
+      - platform.yml=../../../prometheus/rules/platform.yml
+      - services.yml=../../../prometheus/rules/services.yml
+    options:
+      labels:
+        app.kubernetes.io/part-of: inet
+        inet/layer: observability
+  - name: alertmanager-config
+    files:
+      - alertmanager.yml=../../../alertmanager/alertmanager.yml
+      - entrypoint.sh=../../../alertmanager/entrypoint.sh
+    options:
+      labels:
+        app.kubernetes.io/part-of: inet
+        inet/layer: observability
+  - name: alertmanager-templates
+    files:
+      - telegram.tmpl=../../../alertmanager/templates/telegram.tmpl
+    options:
+      labels:
+        app.kubernetes.io/part-of: inet
+        inet/layer: observability
+  - name: grafana-datasources
+    files:
+      - alertmanager.yml=../../../grafana/provisioning/datasources/alertmanager.yml
+      - prometheus.yml=../../../grafana/provisioning/datasources/prometheus.yml
+    options:
+      labels:
+        app.kubernetes.io/part-of: inet
+        inet/layer: observability
+  - name: grafana-dashboards-provider
+    files:
+      - dashboards.yml=../../../grafana/provisioning/dashboards/dashboards.yml
+    options:
+      labels:
+        app.kubernetes.io/part-of: inet
+        inet/layer: observability
+  - name: grafana-dashboards
+    files:
+      - inet-chat.json=../../../grafana/dashboards/inet-chat.json
+      - inet-dependencies.json=../../../grafana/dashboards/inet-dependencies.json
+      - inet-loadtest.json=../../../grafana/dashboards/inet-loadtest.json
+      - inet-media.json=../../../grafana/dashboards/inet-media.json
+      - inet-overview.json=../../../grafana/dashboards/inet-overview.json
+    options:
+      labels:
+        app.kubernetes.io/part-of: inet
+        inet/layer: observability

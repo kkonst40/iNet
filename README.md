@@ -73,6 +73,7 @@ make k8s-kind-cluster
 make k8s-kind-up
 
 make k8s-status
+make k8s-observability-up   # опционально: Prometheus, Alertmanager, Grafana (порт-форварды см. k8s/README.md)
 make k8s-down          # удалить namespace inet вместе с PVC
 make k8s-kind-down     # удалить kind-кластер
 ```

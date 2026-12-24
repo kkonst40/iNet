@@ -19,6 +19,8 @@ make k8s-up             # Docker Desktop Kubernetes (локальные обра
 make k8s-build / k8s-kind-load
 make k8s-config / k8s-infra / k8s-jobs / k8s-apps
 make k8s-status / k8s-logs / k8s-port-forward / k8s-validate
+make k8s-observability-up / k8s-observability-down
+make k8s-grafana-port-forward / k8s-prometheus-port-forward / k8s-alertmanager-port-forward
 make k8s-down / k8s-kind-down
 ```
 
@@ -34,6 +36,6 @@ make k8s-down / k8s-kind-down
 - **PVC:** `volumeClaimTemplates` без `storageClassName` (default StorageClass кластера; kind — `standard`, Docker Desktop — `hostpath`). `make k8s-down` удаляет namespace вместе с данными.
 - **Образы:** `inet/{sso,chat,feed,profile,media,frontend}:local`, `imagePullPolicy: IfNotPresent`. kind требует `make k8s-kind-load`; Docker Desktop Kubernetes обычно видит локальные образы напрямую (если нет — используй kind). `kindest/node:v1.32.0` закреплён из-за cgroup v1 в Docker Desktop/WSL2 (1.37+ не стартует); при cgroup v2 можно переопределить `KIND_NODE_IMAGE`.
 - **Probes:** TCP-пробы на HTTP-порт (отдельных `/healthz` в сервисах пока нет). Job-ы ждут БД/Kafka через initContainer-ы и `backoffLimit`.
-- **Наблюдаемость:** опциональный overlay `k8s/overlays/observability` (Prometheus, Grafana, Alertmanager) использует те же Service-имена `sso-app:9090`, `prometheus:9090`, `alertmanager:9093`, `grafana:3000`.
+- **Наблюдаемость:** опциональный overlay `k8s/overlays/observability` (`make k8s-observability-up`) переиспользует `../local` и добавляет StatefulSet-ы `prometheus`, `alertmanager`, `grafana` с PVC; ConfigMap-ы генерируются из `prometheus/`, `alertmanager/`, `grafana/` (load restrictor none). Service-имена `prometheus:9090`, `alertmanager:9093`, `grafana:3000` совпадают с provisioning-конфигами; Prometheus скрейпит `<svc>-app:9090`. Дашборды и правила меняются в исходных каталогах; после `make k8s-observability-up` hash ConfigMap меняется и pod перезапускается.
 
 При изменении команд, портов, сервисов или состава стека обновляй этот файл, [README.md](README.md), корневой [AGENTS.md](../AGENTS.md) и [README.md](../README.md).

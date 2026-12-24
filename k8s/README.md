@@ -74,6 +74,20 @@ make k8s-kind-down        # удалить kind-кластер inet
 
 `k8s/base/nginx/nginx.conf` — копия `frontend/nginx.conf`, но без Docker-resolver `127.0.0.11` и без `resolve` у upstream: в Kubernetes Service ClusterIP стабильны, и nginx резолвит `sso-app`, `chat-app`, `feed-app`, `profile-app`, `media-app`, `minio` через `/etc/resolv.conf` (CoreDNS) при старте. Конфиг кладётся в ConfigMap `nginx-config-<hash>`; при его изменении hash меняется, и Deployment `nginx` автоматически перезапускается.
 
+## Наблюдаемость (опционально)
+
+Поверх работающего core-стека можно включить Prometheus, Alertmanager и Grafana:
+
+```bash
+make k8s-observability-up      # применить k8s/overlays/observability и дождаться rollout
+make k8s-grafana-port-forward  # http://localhost:3000 (логин/пароль: GRAFANA_ADMIN_USER / GRAFANA_ADMIN_PASSWORD)
+make k8s-prometheus-port-forward    # http://localhost:9090
+make k8s-alertmanager-port-forward  # http://localhost:9093
+make k8s-observability-down    # удалить StatefulSet/Service/PVC/ConfigMap наблюдаемости
+```
+
+Overlay переиспользует `../local` (namespace, `inet-secrets`, сервисы) и добавляет StatefulSet + Service для `prometheus`, `alertmanager`, `grafana` с PVC. Конфиги и дашборды генерируются Kustomize из существующих файлов репозитория (`prometheus/prometheus.yml`, `prometheus/rules/*`, `alertmanager/*`, `grafana/provisioning/*`, `grafana/dashboards/*`) в ConfigMap-ы с hash-суффиксами. Prometheus скрейпит `sso-app:9090`, `chat-app:9090`, `feed-app:9090`, `profile-app:9090`, `media-app:9090`; Grafana провижинит datasource-ы `prometheus`/`alertmanager` и все 5 дашбордов; Alertmanager читает `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` из `inet-secrets` (локальные значения из `secrets.env` — заглушки, для реальных уведомлений замените их).
+
 ## Ограничения
 
 - Один узел и один экземпляр каждого сервиса/БД/Kafka; это окружение для локальной разработки и проверки манифестов, не production.

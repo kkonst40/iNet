@@ -12,6 +12,8 @@ K8S_NAMESPACE ?= inet
 K8S_LOCAL_OVERLAY ?= k8s/overlays/local
 K8S_KUSTOMIZE ?= $(KUBECTL) kustomize --load-restrictor LoadRestrictionsNone $(K8S_LOCAL_OVERLAY)
 K8S_IMAGES ?= inet/sso:local inet/chat:local inet/feed:local inet/profile:local inet/media:local inet/frontend:local
+K8S_OBSERVABILITY_OVERLAY ?= k8s/overlays/observability
+K8S_OBSERVABILITY_KUSTOMIZE ?= $(KUBECTL) kustomize --load-restrictor LoadRestrictionsNone $(K8S_OBSERVABILITY_OVERLAY)
 KIND ?= kind
 KIND_CLUSTER ?= inet
 KIND_NODE_IMAGE ?= kindest/node:v1.32.0
@@ -197,5 +199,27 @@ k8s-logs:
 k8s-port-forward:
 	$(KUBECTL) -n $(K8S_NAMESPACE) port-forward svc/nginx 8080:80
 
+# Optional observability overlay: Prometheus, Alertmanager, Grafana.
+# Apply on top of a running core stack (k8s-up / k8s-kind-up).
+k8s-observability-up: k8s-secrets
+	$(K8S_OBSERVABILITY_KUSTOMIZE) | $(KUBECTL) apply -f - -l inet/layer=observability
+	$(KUBECTL) -n $(K8S_NAMESPACE) rollout status statefulset/prometheus --timeout=180s
+	$(KUBECTL) -n $(K8S_NAMESPACE) rollout status statefulset/alertmanager --timeout=180s
+	$(KUBECTL) -n $(K8S_NAMESPACE) rollout status statefulset/grafana --timeout=180s
+
+k8s-observability-down:
+	$(KUBECTL) -n $(K8S_NAMESPACE) delete statefulset,service,pvc -l inet/layer=observability --ignore-not-found
+	$(KUBECTL) -n $(K8S_NAMESPACE) delete configmap -l inet/layer=observability --ignore-not-found
+
+k8s-grafana-port-forward:
+	$(KUBECTL) -n $(K8S_NAMESPACE) port-forward svc/grafana 3000:3000
+
+k8s-prometheus-port-forward:
+	$(KUBECTL) -n $(K8S_NAMESPACE) port-forward svc/prometheus 9090:9090
+
+k8s-alertmanager-port-forward:
+	$(KUBECTL) -n $(K8S_NAMESPACE) port-forward svc/alertmanager 9093:9093
+
 k8s-validate: k8s-secrets
 	$(K8S_KUSTOMIZE) | $(KUBECTL) apply --dry-run=client -f -
+	$(K8S_OBSERVABILITY_KUSTOMIZE) | $(KUBECTL) apply --dry-run=client -f -
