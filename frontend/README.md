@@ -1,18 +1,20 @@
 # Frontend iNet
 
-Веб-клиент iNet на React + TypeScript (Vite). Повторяет прежний интерфейс и маршруты `.html`, но собирается как SPA и раздаётся nginx из Docker-образа.
+Веб-клиент iNet на React + TypeScript (Vite). Повторяет прежний интерфейс, но использует чистые SPA-маршруты и раздаётся nginx из Docker-образа. Старые адреса `*.html` редиректятся на чистые пути.
 
 ## Страницы
 
 | URL | Компонент | Назначение |
 | --- | --- | --- |
-| `/`, `/login.html`, `/index.html` | `features/auth/LoginPage.tsx` | вход |
-| `/register.html` | `features/auth/RegisterPage.tsx` | регистрация |
-| `/chat.html` | `features/chat/ChatPage.tsx` | чаты, WebSocket, вложения, пересылка, группы |
-| `/feed.html` | `features/feed/FeedPage.tsx` | лента, публикация постов, лайки, комментарии |
-| `/user.html?id=...` или `?login=...` | `features/feed/UserPage.tsx` | публичный профиль и посты пользователя |
-| `/profile.html` | `features/profile/ProfileSettingsPage.tsx` | настройки профиля, аватар с кадрированием, логин и пароль |
-| `/followers.html`, `/following.html` | `features/feed/ConnectionsPage.tsx` | подписчики и подписки |
+| `/`, `/login` | `features/auth/LoginPage.tsx` | вход |
+| `/register` | `features/auth/RegisterPage.tsx` | регистрация |
+| `/chat` | `features/chat/ChatPage.tsx` | чаты, WebSocket, вложения, пересылка, группы |
+| `/feed` | `features/feed/FeedPage.tsx` | лента, публикация постов, лайки, комментарии |
+| `/user?id=...` или `?login=...` | `features/feed/UserPage.tsx` | публичный профиль и посты пользователя |
+| `/profile` | `features/profile/ProfileSettingsPage.tsx` | настройки профиля, аватар с кадрированием, логин и пароль |
+| `/followers`, `/following` | `features/feed/ConnectionsPage.tsx` | подписчики и подписки |
+
+Старые адреса `/login.html`, `/register.html`, `/chat.html`, `/feed.html`, `/user.html?id=...`, `/profile.html`, `/followers.html`, `/following.html` остаются рабочими: `App.tsx` редиректит их на чистые пути с сохранением query и hash.
 
 ## Разработка
 
@@ -51,7 +53,7 @@ make frontend-check  # npm ci + lint + typecheck + build в контейнере
 
 ## Особенности клиента
 
-- Access-токен хранится только в памяти вкладки, refresh — в HttpOnly cookie на `/api/sso/`; параллельные 401 объединяются в один refresh, повторный 401 уводит на `/login.html`.
+- Access-токен хранится только в памяти вкладки, refresh — в HttpOnly cookie на `/api/sso/`; параллельные 401 объединяются в один refresh, повторный 401 уводит на `/login`.
 - WebSocket подключается по одноразовому тикету (`POST /api/chat/ws-ticket`) и переподключается через 3 с; события обрабатываются в `ChatPage`.
 - Изображения чата и вложения загружаются через авторизованный API (`/api/chat/media/...`) с blob-кешем и лайтбоксом; загрузка файлов — в `svc-media` (`/api/media/uploads?purpose=post|chat`).
 - Все навигационные переходы внутри SPA пересоздают страницу (как перезагрузка в старой MPA), поэтому состояние и загрузка данных соответствуют прежнему поведению.

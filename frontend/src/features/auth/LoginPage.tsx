@@ -28,7 +28,7 @@ export function LoginPage() {
             const response = await login(loginValue, password, getDeviceId());
             if (response.ok) {
                 setMessage({ text: 'Успешно!', color: 'green' });
-                navigate('/chat.html');
+                navigate('/chat');
             } else if (response.status === 401) {
                 setMessage({ text: 'Неверный логин или пароль', color: 'red' });
             } else {
@@ -66,7 +66,7 @@ export function LoginPage() {
                 {message.text}
             </div>
             <p className="switch-page">
-                Нет аккаунта? <Link to="/register.html">Зарегистрироваться</Link>
+                Нет аккаунта? <Link to="/register">Зарегистрироваться</Link>
             </p>
         </form>
     );

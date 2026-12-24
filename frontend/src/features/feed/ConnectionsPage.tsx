@@ -385,7 +385,7 @@ export function ConnectionsPage({ kind }: { kind: ConnectionsKind }) {
                         <Link
                             id="connections-profile-link"
                             className="secondary-btn"
-                            to={profileID ? userPageURL(profileID) : '/user.html'}
+                            to={profileID ? userPageURL(profileID) : '/user'}
                         >
                             Профиль
                         </Link>
@@ -395,7 +395,7 @@ export function ConnectionsPage({ kind }: { kind: ConnectionsKind }) {
                         <Link
                             id="followers-tab"
                             className={`connections-tab${kind === 'followers' ? ' is-active' : ''}`}
-                            to={`/followers.html${tabQuery}`}
+                            to={`/followers${tabQuery}`}
                             aria-current={kind === 'followers' ? 'page' : undefined}
                         >
                             <span>Подписчики</span>
@@ -406,7 +406,7 @@ export function ConnectionsPage({ kind }: { kind: ConnectionsKind }) {
                         <Link
                             id="following-tab"
                             className={`connections-tab${kind === 'following' ? ' is-active' : ''}`}
-                            to={`/following.html${tabQuery}`}
+                            to={`/following${tabQuery}`}
                             aria-current={kind === 'following' ? 'page' : undefined}
                         >
                             <span>Подписки</span>
@@ -457,7 +457,7 @@ export function ConnectionsPage({ kind }: { kind: ConnectionsKind }) {
                     </div>
                     <h2 id="connections-empty-title">{emptyTitle}</h2>
                     <p id="connections-empty-text">{emptyText}</p>
-                    <Link to="/feed.html" id="connections-empty-action" className="secondary-btn">
+                    <Link to="/feed" id="connections-empty-action" className="secondary-btn">
                         Перейти в ленту
                     </Link>
                 </section>

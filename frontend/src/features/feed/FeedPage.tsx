@@ -729,7 +729,7 @@ export function FeedPage() {
                         </div>
                         <h2>Пока здесь пусто</h2>
                         <p>Здесь появятся ваши посты и посты людей, на которых вы подписаны.</p>
-                        <Link to="/chat.html" className="secondary-btn">Вернуться в чаты</Link>
+                        <Link to="/chat" className="secondary-btn">Вернуться в чаты</Link>
                     </section>
 
                     <div className="feed-more">

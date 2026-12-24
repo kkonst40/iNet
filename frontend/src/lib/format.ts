@@ -51,7 +51,7 @@ export function loginHandle(login: string | null | undefined): string {
 }
 
 export function userPageURL(userID: string | number | null | undefined): string {
-    return userID ? `/user.html?id=${encodeURIComponent(String(userID))}` : '/user.html';
+    return userID ? `/user?id=${encodeURIComponent(String(userID))}` : '/user';
 }
 
 export function formatRelativeTime(isoTime: string | null | undefined, now = Date.now()): string {

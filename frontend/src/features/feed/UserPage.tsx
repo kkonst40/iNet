@@ -421,11 +421,11 @@ function UserPageContent() {
     const isMe = Boolean(profile && profile.is_me);
     const isFollowing = Boolean(profile && profile.is_following);
     const followersHref = profile
-        ? `/followers.html?id=${encodeURIComponent(profile.id)}`
-        : '/followers.html';
+        ? `/followers?id=${encodeURIComponent(profile.id)}`
+        : '/followers';
     const followingHref = profile
-        ? `/following.html?id=${encodeURIComponent(profile.id)}`
-        : '/following.html';
+        ? `/following?id=${encodeURIComponent(profile.id)}`
+        : '/following';
     const postsTotal = `${formatCount(postsCount)} ${plural(postsCount, 'пост', 'поста', 'постов')}`;
 
     const avatar = profile ? (
@@ -548,7 +548,7 @@ function UserPageContent() {
                                     Это вы
                                 </span>
                                 <Link
-                                    to="/profile.html"
+                                    to="/profile"
                                     id="edit-profile-link"
                                     className="secondary-btn"
                                     hidden={!isMe}
@@ -620,7 +620,7 @@ function UserPageContent() {
                             ? 'Опубликуйте первый пост в ленте.'
                             : 'У этого пользователя пока нет постов.'}
                     </p>
-                    <Link to="/feed.html" id="feed-empty-action" className="secondary-btn" hidden={!isMe}>
+                    <Link to="/feed" id="feed-empty-action" className="secondary-btn" hidden={!isMe}>
                         Перейти в ленту
                     </Link>
                 </section>

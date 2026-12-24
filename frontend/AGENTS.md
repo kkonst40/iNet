@@ -6,7 +6,7 @@ React + TypeScript SPA (Vite) iNet. Раздаётся nginx из Docker-обр�
 
 - Владеет: всеми страницами веб-клиента (вход, регистрация, чаты, лента, профиль, настройки, подписки/подписчики), клиентской авторизацией (access-токен в памяти, refresh в HttpOnly cookie), WebSocket-чатом, загрузкой медиа и `nginx.conf`.
 - Не владеет: бизнес-данными и сессиями — источники истины сервисы `svc-*`; контракты HTTP/gRPC/WS описаны в их README и `docs/`.
-- URL страниц сохраняют старые имена: `/login.html`, `/register.html`, `/chat.html`, `/feed.html`, `/user.html?id=...`, `/profile.html`, `/followers.html`, `/following.html`; `/` отдаёт страницу входа. Прямые заходы обслуживает SPA-fallback nginx на `index.html`.
+- Чистые URL: `/login`, `/register`, `/chat`, `/feed`, `/user?id=...`, `/profile`, `/followers`, `/following`; `/` отдаёт страницу входа. Старые адреса `*.html` редиректятся в `App.tsx` на чистые пути с сохранением query/hash. Прямые заходы обслуживает SPA-fallback nginx на `index.html`.
 
 ## Команды
 
@@ -30,7 +30,7 @@ make frontend-check  # npm ci + lint + typecheck + build в контейнере
 
 ## Архитектура
 
-- `src/main.tsx`, `src/App.tsx` — `BrowserRouter`; маршруты по `.html`-путям. `<Routes key={location.key}>` пересоздаёт дерево при каждом переходе, как перезагрузка страницы в старой MPA.
+- `src/main.tsx`, `src/App.tsx` — `BrowserRouter`; маршруты по чистым путям (`/login`, `/register`, `/chat`, `/feed`, `/user?id=...`, `/profile`, `/followers`, `/following`), `/` — вход. Старые `*.html`-адреса редиректятся на чистые с сохранением query/hash. `<Routes key={location.key}>` пересоздаёт дерево при каждом переходе, как перезагрузка страницы в старой MPA.
 - `src/features/{auth,feed,chat,profile}/` — страницы и компоненты: `FeedPage`, `UserPage`, `ConnectionsPage`, `PostCard`, `CommentsSection`, `ChatPage`, `ProfileSettingsPage`, `CropModal`.
 - `src/components/` — общие `SiteNav`, `Avatar` (батчевая загрузка аватаров через `avatarStore`), `UserSearch`, `PhotoLightbox`, `RelativeTime`.
 - `src/lib/` — `auth` (single-flight refresh, 401 retry, WS-тикет), `api` (feed/profile), `chatApi`, `errors`, `format`, `avatarStore`, `toast`, `time`, `pageChrome`.

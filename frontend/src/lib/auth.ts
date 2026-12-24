@@ -1,7 +1,7 @@
 let accessToken: string | null = null;
 let refreshInFlight: Promise<string> | null = null;
 
-const LOGIN_URL = '/login.html';
+const LOGIN_URL = '/login';
 
 export interface AuthError extends Error {
     authFailed?: boolean;

@@ -41,7 +41,7 @@ export function UserSearch() {
                 return;
             }
 
-            navigate(`/user.html?id=${encodeURIComponent(profile.id)}`);
+            navigate(`/user?id=${encodeURIComponent(profile.id)}`);
         } catch (error) {
             const statusCode = error && typeof error === 'object' && 'status' in error
                 ? (error as { status?: number }).status

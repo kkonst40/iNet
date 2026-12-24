@@ -38,7 +38,7 @@ export function RegisterPage() {
 
             if (response.ok || response.status === 204) {
                 setMessage({ text: 'Успешно отправлено!', color: 'green' });
-                navigate('/chat.html');
+                navigate('/chat');
             } else {
                 setMessage({ text: `Ошибка сервера: ${response.status}`, color: 'red' });
             }
@@ -74,7 +74,7 @@ export function RegisterPage() {
                 {message.text}
             </div>
             <p className="switch-page">
-                Уже есть аккаунт? <Link to="/login.html">Войти</Link>
+                Уже есть аккаунт? <Link to="/login">Войти</Link>
             </p>
         </form>
     );

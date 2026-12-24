@@ -66,24 +66,24 @@ const NAV_ICONS: Record<string, IconKey> = {
 
 const NAV_SECTIONS: Array<Array<{ key: NavKey; href: string; label: string }>> = [
     [
-        { key: 'chats', href: '/chat.html', label: 'Чаты' },
-        { key: 'feed', href: '/feed.html', label: 'Лента' },
+        { key: 'chats', href: '/chat', label: 'Чаты' },
+        { key: 'feed', href: '/feed', label: 'Лента' },
     ],
     [
-        { key: 'profile', href: '/user.html', label: 'Мой профиль' },
-        { key: 'following', href: '/following.html', label: 'Подписки' },
-        { key: 'followers', href: '/followers.html', label: 'Подписчики' },
-        { key: 'settings', href: '/profile.html', label: 'Настройки профиля' },
+        { key: 'profile', href: '/user', label: 'Мой профиль' },
+        { key: 'following', href: '/following', label: 'Подписки' },
+        { key: 'followers', href: '/followers', label: 'Подписчики' },
+        { key: 'settings', href: '/profile', label: 'Настройки профиля' },
     ],
 ];
 
 const PAGE_KEYS: Record<string, string> = {
-    '/chat.html': 'chats',
-    '/feed.html': 'feed',
-    '/user.html': 'profile',
-    '/following.html': 'following',
-    '/followers.html': 'followers',
-    '/profile.html': 'settings',
+    '/chat': 'chats',
+    '/feed': 'feed',
+    '/user': 'profile',
+    '/following': 'following',
+    '/followers': 'followers',
+    '/profile': 'settings',
 };
 
 interface Identity {
@@ -185,8 +185,8 @@ export function SiteNav() {
     const login = identity.login || '';
     const name = identity.nickname || login || 'Профиль';
     const userHref = identity.id
-        ? `/user.html?id=${encodeURIComponent(identity.id)}`
-        : '/user.html';
+        ? `/user?id=${encodeURIComponent(identity.id)}`
+        : '/user';
 
     const pageKey = PAGE_KEYS[location.pathname] || '';
     const targetID = new URLSearchParams(location.search).get('id');
@@ -209,12 +209,12 @@ export function SiteNav() {
             console.warn('logout failed', error);
         }
 
-        window.location.href = '/login.html';
+        window.location.href = '/login';
     };
 
     return (
         <aside className="site-nav" aria-label="Навигация сайта">
-            <Link className="site-nav-brand" to="/feed.html" aria-label="iNet — лента">
+            <Link className="site-nav-brand" to="/feed" aria-label="iNet — лента">
                 <span className="site-nav-brand-mark" aria-hidden="true">i</span>
                 <span className="site-nav-brand-text">Net</span>
             </Link>
