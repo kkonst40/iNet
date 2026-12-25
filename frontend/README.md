@@ -41,7 +41,7 @@ make reload-nginx    # проверяет и перечитывает frontend/n
 make frontend-check  # npm ci + lint + typecheck + build в контейнере
 ```
 
-Локально `nginx.conf` примонтирован в контейнер, поэтому его правки применяются через `make reload-nginx`. Изменения исходников фронтенда требуют пересборки образа (`make up` или `make load-stack-up`).
+Локально `nginx.conf` примонтирован в контейнер Compose, поэтому его правки применяются через `make reload-nginx`; в Kubernetes используется ConfigMap из `k8s/base/nginx/nginx.conf` (обновляется через `make k8s-apps`/`make k8s-kind-up`). Изменения исходников фронтенда требуют пересборки образа (`make up` для Compose или `make k8s-kind-up` / `make k8s-up` для Kubernetes).
 
 ## Структура
 

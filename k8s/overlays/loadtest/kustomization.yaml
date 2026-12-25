@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Local load-test overlay. Inherits the observability overlay (Prometheus is
+# exposed via NodePort 30090 with remote-write enabled) and raises only the
+# IP-dependent auth limits of svc-sso so k6 seed/VUs from one host IP are not
+# blocked. Apply on top of a running core stack:
+#   make k8s-load-up
+# Restore the normal limits afterwards:
+#   make k8s-load-restore
+
+namespace: inet
+
+resources:
+  - ../observability
+
+patches:
+  - path: patch-sso-limits.yaml

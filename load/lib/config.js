@@ -27,7 +27,7 @@ export function envFloat(name, fallback) {
     return isNaN(parsed) ? fallback : parsed;
 }
 
-const rawBaseUrl = env('BASE_URL', 'http://localhost').trim();
+const rawBaseUrl = env('BASE_URL', 'http://localhost:30080').trim();
 const normalizedBaseUrl = rawBaseUrl.replace(/\/+$/, '');
 
 // Сценарии обращаются к корню стенда (/api/..., /ws/..., /media/...), поэтому

@@ -118,11 +118,12 @@ Redis отложены (см. «План миграции»). Раздел «К�
 | `edge_ws_conn` | `/ws/` | 200 одновременных соединений на IP | анти-абьюз для ботнета; пользовательская квота — в `svc-chat` |
 
 Для нагрузочных прогонов nginx-лимиты нужно поднимать через
-`docker-compose.loadtest.yaml`: текущий `nginx.conf` статический, поэтому в
-рамках реализации переводим его в шаблон с `envsubst` (переменные лимитов с
-дефолтами) либо монтируем отдельный конфиг для load-стека. Значения
-edge-лимитов в load-прогоне — `1000`/`2000` rps и `500` соединений (добавить
-их в локальный `docker-compose.loadtest.yaml` вместе с nginx-лимитами).
+`k8s/overlays/loadtest`: текущий `nginx.conf` статический, поэтому в рамках
+реализации переводим его в шаблон с `envsubst` (переменные лимитов с
+дефолтами) либо монтируем отдельный ConfigMap с конфигом nginx для
+load-оверлея. Значения edge-лимитов в load-прогоне — `1000`/`2000` rps и
+`500` соединений (добавить их в `k8s/overlays/loadtest` вместе с
+nginx-лимитами).
 
 ### Уровень 2: middleware в сервисах
 
@@ -299,14 +300,15 @@ RATE_LIMIT_CONTENT_BURST=5
 `RATE_LIMIT_AUTH_REGISTER_IP_PER_MINUTE`,
 `RATE_LIMIT_AUTH_REFRESH_IP_PER_MINUTE` и их `*_BURST`.
 
-`docker-compose.loadtest.yaml` — локальный override, который поднимает только
+`k8s/overlays/loadtest` — локальный K8s-overlay, который поднимает только
 IP-зависимые auth-лимиты `svc-sso` (`auth_login_ip`, `auth_register_ip`,
 `auth_refresh_ip`): в k6-прогонах каждый VU работает под своим уникальным
 пользователем из seed-пула, а per-user лимиты остаются штатными и проверяются
 как в проде; IP-лимиты нужны только потому, что все локальные запросы идут с
-одного IP. Штатные `.env` не меняются. Старые переменные удаляются из
-`.env.example` сервисов и compose одновременно с переключением кода;
-документация сервисов (`README.md`, `AGENTS.md`) обновляется в том же
+одного IP. Штатные ConfigMap/секреты K8s и `.env` не меняются;
+`make k8s-load-restore` возвращает базовый слой приложений. Старые переменные
+удаляются из `.env.example` сервисов и compose одновременно с переключением
+кода; документация сервисов (`README.md`, `AGENTS.md`) обновляется в том же
 изменении.
 
 ## План миграции
@@ -326,9 +328,9 @@ IP-зависимые auth-лимиты `svc-sso` (`auth_login_ip`, `auth_regist
    сделано (in-memory на реплику); глобальный Redis-реестр соединений с
    lease/TTL на соединение — при переходе к нескольким репликам.
 6. [x] **Нагрузочная проверка и документация**: обновлены
-   `docker-compose.loadtest.yaml`, `load/README.md`, README/AGENTS сервисов,
+   `k8s/overlays/loadtest`, `load/README.md`, README/AGENTS сервисов,
    `docs/metrics.md`, `docs/logging.md`, `.env.example` (k6 smoke/average
-   проверены с override).
+   проверены с K8s loadtest-overlay).
 
 ## Открытые вопросы
 

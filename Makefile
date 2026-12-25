@@ -1,8 +1,5 @@
 PROJECT_NAME ?= $(notdir $(CURDIR))
 COMPOSE ?= docker compose --project-name $(PROJECT_NAME) -f docker-compose.yaml
-COMPOSE_LOAD ?= $(COMPOSE) -f docker-compose.loadtest.yaml
-PROJECT_LOAD ?= $(PROJECT_NAME)-load
-COMPOSE_LOADSTACK ?= docker compose --project-name $(PROJECT_LOAD) -f docker-compose.yaml -f docker-compose.loadtest.yaml
 PROMETHEUS_IMAGE ?= prom/prometheus:v3.5.0
 ALERTMANAGER_IMAGE ?= prom/alertmanager:v0.35.1
 
@@ -14,6 +11,8 @@ K8S_KUSTOMIZE ?= $(KUBECTL) kustomize --load-restrictor LoadRestrictionsNone $(K
 K8S_IMAGES ?= inet/sso:local inet/chat:local inet/feed:local inet/profile:local inet/media:local inet/frontend:local
 K8S_OBSERVABILITY_OVERLAY ?= k8s/overlays/observability
 K8S_OBSERVABILITY_KUSTOMIZE ?= $(KUBECTL) kustomize --load-restrictor LoadRestrictionsNone $(K8S_OBSERVABILITY_OVERLAY)
+K8S_LOADTEST_OVERLAY ?= k8s/overlays/loadtest
+K8S_LOADTEST_KUSTOMIZE ?= $(KUBECTL) kustomize --load-restrictor LoadRestrictionsNone $(K8S_LOADTEST_OVERLAY)
 KIND ?= kind
 KIND_CLUSTER ?= inet
 KIND_NODE_IMAGE ?= kindest/node:v1.32.0
@@ -42,39 +41,6 @@ down:
 
 down-v:
 	$(COMPOSE) down -v
-
-# Нагрузочные прогоны k6 запускаются скриптами load/run.sh или load/run.ps1
-# (см. load/README.md). load-up поднимает IP-зависимые auth-лимиты svc-sso в
-# текущем локальном стеке; per-user лимиты остаются штатными. load-restore
-# возвращает штатную конфигурацию.
-load-up:
-	$(COMPOSE_LOAD) up -d sso-app feed-app chat-app profile-app media-app
-	$(COMPOSE_LOAD) restart nginx
-
-load-restore:
-	$(COMPOSE) up -d --no-build sso-app feed-app chat-app profile-app media-app
-	$(COMPOSE) restart nginx
-
-# Изолированный load-стек (рекомендуемый способ): отдельный compose-проект
-# $(PROJECT_LOAD) со своими volumes (i-load_*). Данные локального стека (i_*)
-# не затрагиваются: локальный стек останавливается через down без -v, чтобы
-# освободить фиксированные container_name и порты 80/9090/3000.
-load-stack-up:
-	$(COMPOSE) down
-	$(COMPOSE_LOADSTACK) up -d --build
-	$(COMPOSE_LOADSTACK) restart nginx
-	$(MAKE) load-stack-migrate
-
-load-stack-migrate:
-	$(COMPOSE_LOADSTACK) --profile migrate build sso-db-migrate chat-db-migrate feed-db-migrate profile-db-migrate media-db-migrate
-	$(COMPOSE_LOADSTACK) --profile migrate run --rm sso-db-migrate
-	$(COMPOSE_LOADSTACK) --profile migrate run --rm chat-db-migrate
-	$(COMPOSE_LOADSTACK) --profile migrate run --rm feed-db-migrate
-	$(COMPOSE_LOADSTACK) --profile migrate run --rm profile-db-migrate
-	$(COMPOSE_LOADSTACK) --profile migrate run --rm media-db-migrate
-
-load-stack-down:
-	$(COMPOSE_LOADSTACK) down -v --remove-orphans
 
 migrate-sso:
 	$(COMPOSE) --profile migrate build sso-db-migrate
@@ -214,11 +180,23 @@ k8s-observability-down:
 	$(KUBECTL) -n $(K8S_NAMESPACE) delete statefulset,service,pvc -l inet/layer=observability --ignore-not-found
 	$(KUBECTL) -n $(K8S_NAMESPACE) delete configmap -l inet/layer=observability --ignore-not-found
 
+# Load tests target the Kubernetes stack: nginx http://localhost:30080 and
+# Prometheus remote write http://localhost:30090/api/v1/write (observability
+# overlay). k8s-load-up raises only IP-dependent auth limits of svc-sso;
+# k8s-load-restore re-applies the base app layer with normal limits.
+k8s-load-up: k8s-observability-up
+	$(K8S_LOADTEST_KUSTOMIZE) | $(KUBECTL) apply -f - -l inet/layer=apps
+	$(KUBECTL) -n $(K8S_NAMESPACE) rollout status deployment/sso-app --timeout=180s
+
+k8s-load-restore:
+	$(K8S_KUSTOMIZE) | $(KUBECTL) apply -f - -l inet/layer=apps
+	$(KUBECTL) -n $(K8S_NAMESPACE) rollout status deployment/sso-app --timeout=180s
+
 k8s-grafana-port-forward:
 	$(KUBECTL) -n $(K8S_NAMESPACE) port-forward svc/grafana 3000:3000
 
 k8s-prometheus-port-forward:
-	$(KUBECTL) -n $(K8S_NAMESPACE) port-forward svc/prometheus 9090:9090
+	$(KUBECTL) -n $(K8S_NAMESPACE) port-forward svc/prometheus 30090:9090
 
 k8s-alertmanager-port-forward:
 	$(KUBECTL) -n $(K8S_NAMESPACE) port-forward svc/alertmanager 9093:9093
@@ -226,3 +204,4 @@ k8s-alertmanager-port-forward:
 k8s-validate: k8s-secrets
 	$(K8S_KUSTOMIZE) | $(KUBECTL) apply --dry-run=client -f -
 	$(K8S_OBSERVABILITY_KUSTOMIZE) | $(KUBECTL) apply --dry-run=client -f -
+	$(K8S_LOADTEST_KUSTOMIZE) | $(KUBECTL) apply --dry-run=client -f -

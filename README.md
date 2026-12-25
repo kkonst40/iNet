@@ -33,8 +33,9 @@ for s in svc-sso svc-chat svc-feed svc-profile svc-media; do cp "$s/.env.example
 
 ### Локальный запуск
 
-Docker Compose используется для локальной разработки и нагрузочных
-прогонов; Kubernetes — для локального кластера и прод/препрода.
+Docker Compose используется для локальной разработки и ручной проверки
+интерфейса; Kubernetes — для локального кластера, нагрузочных тестов и
+прод/препрода.
 
 ```bash
 make up
@@ -68,12 +69,12 @@ PostgreSQL, пять Redis, Kafka, MinIO и Job-ы `kafka-init`/миграций
 # Вариант 1: Docker Desktop Kubernetes включён (контекст docker-desktop)
 make k8s-up
 
-# Вариант 2: kind (создаёт кластер inet с пробросом порта 30080)
+# Вариант 2: kind (создаёт кластер inet с пробросом портов 30080 и 30090)
 make k8s-kind-cluster
 make k8s-kind-up
 
 make k8s-status
-make k8s-observability-up   # опционально: Prometheus, Alertmanager, Grafana (порт-форварды см. k8s/README.md)
+make k8s-observability-up   # опционально: Prometheus (NodePort 30090), Alertmanager, Grafana
 make k8s-down          # удалить namespace inet вместе с PVC
 make k8s-kind-down     # удалить kind-кластер
 ```
@@ -87,36 +88,41 @@ make k8s-kind-down     # удалить kind-кластер
 
 Для проверки поведения стека под типичной («обычная жизнь» пользователей) и
 максимальной нагрузкой есть k6-сценарии в [`load/`](load/README.md) (нужен
-[k6](https://k6.io/) v2.x, Node.js не требуется). Рекомендуемый способ —
-изолированный load-стек в отдельном compose-проекте `i-load` со своими
-volumes: после прогона он удаляется вместе с данными, не затрагивая локальный стек.
+[k6](https://k6.io/) v2.x, Node.js не требуется). Локальные нагрузочные
+прогоны идут по **Kubernetes-стеку**: приложение на `http://localhost:30080`,
+метрики k6 — в Prometheus K8s на `http://localhost:30090/api/v1/write`
+(NodePort). Docker Compose для load-тестов не используется.
 
 ```bash
-make load-stack-up      # остановить локальный стек (данные сохранятся), поднять i-load + миграции
-./load/run.sh seed      # обязательно: у load-стека пустые БД; PowerShell: .\load\run.ps1 seed
+make k8s-kind-cluster   # если кластера ещё нет: kind inet + порты 30080/30090
+make k8s-kind-up        # собрать/загрузить образы и поднять стек в kind
+# или для Docker Desktop Kubernetes: make k8s-up
+
+make k8s-load-up        # observability + IP-auth лимиты svc-sso для k6
+./load/run.sh seed      # пул пользователей/постов/чатов; PowerShell: .\load\run.ps1 seed
 ./load/run.sh smoke     # быстрая проверка
-./load/run.sh average   # средняя нагрузка
-./load/run.sh stress    # максимальная нагрузка
-make load-stack-down    # удалить load-стек вместе с volumes i-load_* (локальные данные целы)
-make up                 # вернуть локальный стек с прежними данными
+./load/run.sh average   # средняя нагрузка + метрики в Prometheus K8s
+./load/run.sh stress    # максимальная нагрузка + метрики в Prometheus K8s
+make k8s-load-restore   # вернуть штатные IP-auth лимиты svc-sso
 ```
 
 Прогоны k6 вынесены в два равнозначных скрипта: `load/run.sh` (bash) и
 `load/run.ps1` (PowerShell). В примере выше используется `.sh`; в PowerShell
 укажите `.\load\run.ps1` и те же действия (`seed`, `smoke`, `average`,
-`stress`), например `.\load\run.ps1 average -BaseUrl http://host:port -NoMetrics`.
+`stress`). `average` и `stress` — независимые сценарии: каждый запускается
+отдельно, пишет отчёт в `load/results/` и отправляет метрики в Prometheus K8s;
+дашборд `iNet Load Test (k6)` в Grafana доступен через
+`make k8s-grafana-port-forward` (`http://localhost:3000`). Отключить запись
+метрик можно флагом `--no-metrics` / `-NoMetrics`.
 
-`average` и `stress` — независимые сценарии: каждый запускается отдельно,
-пишет отчёт в `load/results/` и отправляет метрики в Prometheus (дашборд
-`iNet Load Test (k6)` в Grafana, `http://localhost:3000`; отключается флагом
-`--no-metrics` в bash или `-NoMetrics` в PowerShell). Если нужно прогнать
-сценарии прямо на текущем локальном стеке (данные останутся в его volumes),
-есть `make load-up` / `make load-restore`. Подробности, параметры удалённого
-test-стенда и ограничения — в [`load/README.md`](load/README.md).
+Пользователи и контент сохраняются в PVC K8s-стека; для чистого прогона
+удалите namespace (`make k8s-down`) и поднимите стек заново. Подробности,
+параметры удалённого test-стенда и ограничения — в
+[`load/README.md`](load/README.md).
 
 ## Документация
 
-- [`load/README.md`](load/README.md) — нагрузочное тестирование k6: сценарии, лимиты, отчёты и дашборд
+- [`load/README.md`](load/README.md) — нагрузочное тестирование k6 на K8s-стеке: сценарии, лимиты, отчёты и дашборд
 - [`docs/logging.md`](docs/logging.md) — логирование, audit-события и трассировка запросов
 - [`docs/metrics.md`](docs/metrics.md) — метрики Prometheus, `/metrics`, Prometheus, Grafana и алерты Alertmanager/Telegram
 - [`docs/rate-limiting.md`](docs/rate-limiting.md) — rate limiting: per-user/IP-лимиты, классы маршрутов, Redis и план миграции

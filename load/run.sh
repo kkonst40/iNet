@@ -17,7 +17,8 @@ Actions:
   stress    Maximum load scenario
 
 Options:
-  --base-url URL        Target stand root (default: $BASE_URL or http://localhost)
+  --base-url URL        Target stand root (default: $BASE_URL or
+                        http://localhost:30080, local K8s NodePort)
   --users N             Number of users for seed (default: $SEED_USERS or 300)
   --run-id ID           Seed run id (default: random)
   --seed-id ID          Seed pool id for scenarios (default: latest.json)
@@ -26,7 +27,7 @@ Options:
   --no-metrics          Disable k6 Prometheus remote write (average/stress)
   --prometheus-url URL  Prometheus remote-write URL (default:
                         $K6_PROMETHEUS_RW_SERVER_URL or
-                        http://localhost:9090/api/v1/write)
+                        http://localhost:30090/api/v1/write, K8s NodePort)
   --                    Pass all remaining arguments to k6
   -h, --help            Show this help
 
@@ -38,9 +39,9 @@ Environment:
                         Default for --prometheus-url
 
 Examples:
-  ./load/run.sh seed --base-url http://192.168.1.10:8080 --users 30 --run-id test01
-  ./load/run.sh smoke --base-url http://192.168.1.10:8080 --seed-id test01
-  ./load/run.sh average --base-url http://192.168.1.10:8080 --seed-id test01 \
+  ./load/run.sh seed --base-url http://192.168.1.10:30080 --users 30 --run-id test01
+  ./load/run.sh smoke --base-url http://192.168.1.10:30080 --seed-id test01
+  ./load/run.sh average --base-url http://192.168.1.10:30080 --seed-id test01 \
       --no-metrics --vus 10 --duration 5m
   ./load/run.sh average --no-metrics -- -e WS_PAIRS=0 -e THINK_MEAN=0.5
 EOF
@@ -62,14 +63,14 @@ case "$ACTION" in
     *) die "unknown action '$ACTION' (expected: seed, smoke, average or stress)" ;;
 esac
 
-BASE_URL="${BASE_URL:-http://localhost}"
+BASE_URL="${BASE_URL:-http://localhost:30080}"
 USERS="${SEED_USERS:-300}"
 RUN_ID=""
 SEED_ID=""
 VUS=""
 DURATION=""
 NO_METRICS=0
-PROMETHEUS_URL="${K6_PROMETHEUS_RW_SERVER_URL:-http://localhost:9090/api/v1/write}"
+PROMETHEUS_URL="${K6_PROMETHEUS_RW_SERVER_URL:-http://localhost:30090/api/v1/write}"
 K6_BIN="${K6:-k6}"
 EXTRA=()
 EXTRA_COUNT=0

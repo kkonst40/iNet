@@ -30,7 +30,8 @@ Actions:
   stress    Maximum load scenario
 
 Options:
-  -BaseUrl URL          Target stand root (default: $env:BASE_URL or http://localhost)
+  -BaseUrl URL          Target stand root (default: $env:BASE_URL or
+                        http://localhost:30080, local K8s NodePort)
   -Users N              Number of users for seed (default: $env:SEED_USERS or 300)
   -RunId ID             Seed run id (default: random)
   -SeedId ID            Seed pool id for scenarios (default: latest.json)
@@ -39,15 +40,15 @@ Options:
   -NoMetrics            Disable k6 Prometheus remote write (average/stress)
   -PrometheusUrl URL    Prometheus remote-write URL (default:
                         $env:K6_PROMETHEUS_RW_SERVER_URL or
-                        http://localhost:9090/api/v1/write)
+                        http://localhost:30090/api/v1/write, K8s NodePort)
   -ExtraArgs "ARGS"     Additional k6 flags, e.g. "-e WS_PAIRS=0 -e THINK_MEAN=0.5"
   -K6 PATH              k6 binary (default: $env:K6 or k6)
   -Help                  Show this help
 
 Examples:
-  .\load\run.ps1 seed -BaseUrl http://192.168.1.10:8080 -Users 30 -RunId test01
-  .\load\run.ps1 smoke -BaseUrl http://192.168.1.10:8080 -SeedId test01
-  .\load\run.ps1 average -BaseUrl http://192.168.1.10:8080 -SeedId test01 `
+  .\load\run.ps1 seed -BaseUrl http://192.168.1.10:30080 -Users 30 -RunId test01
+  .\load\run.ps1 smoke -BaseUrl http://192.168.1.10:30080 -SeedId test01
+  .\load\run.ps1 average -BaseUrl http://192.168.1.10:30080 -SeedId test01 `
       -NoMetrics -Vus 10 -Duration 5m
   .\load\run.ps1 average -NoMetrics -ExtraArgs "-e WS_PAIRS=0 -e THINK_MEAN=0.5"
 '@
@@ -78,7 +79,7 @@ if (-not $BaseUrl) {
     if ($env:BASE_URL) {
         $BaseUrl = $env:BASE_URL
     } else {
-        $BaseUrl = 'http://localhost'
+        $BaseUrl = 'http://localhost:30080'
     }
 }
 if (-not $BaseUrl.Trim()) {
@@ -138,7 +139,7 @@ if (-not $PrometheusUrl) {
     if ($env:K6_PROMETHEUS_RW_SERVER_URL) {
         $PrometheusUrl = $env:K6_PROMETHEUS_RW_SERVER_URL
     } else {
-        $PrometheusUrl = 'http://localhost:9090/api/v1/write'
+        $PrometheusUrl = 'http://localhost:30090/api/v1/write'
     }
 }
 

@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sso-app
+spec:
+  template:
+    spec:
+      containers:
+        - name: sso-app
+          env:
+            # Only IP-dependent auth limits are raised for local k6 runs
+            # (all VUs and seed requests come from one host IP). Per-user
+            # limits, auth_login_key and WSCONNS_PER_USER stay unchanged.
+            - name: RATE_LIMIT_AUTH_LOGIN_IP_PER_MINUTE
+              value: "60000"
+            - name: RATE_LIMIT_AUTH_LOGIN_IP_BURST
+              value: "2000"
+            - name: RATE_LIMIT_AUTH_REGISTER_IP_PER_MINUTE
+              value: "60000"
+            - name: RATE_LIMIT_AUTH_REGISTER_IP_BURST
+              value: "2000"
+            - name: RATE_LIMIT_AUTH_REFRESH_IP_PER_MINUTE
+              value: "60000"
+            - name: RATE_LIMIT_AUTH_REFRESH_IP_BURST
+              value: "2000"
