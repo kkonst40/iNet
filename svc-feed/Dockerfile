@@ -7,8 +7,8 @@ COPY . .
 
 ARG VERSION=dev
 ENV CGO_ENABLED=0
-RUN go build -ldflags "-X github.com/kkonst40/svc-feed/internal/observability/logger.Version=${VERSION}" -o server ./cmd/server/main.go && \
-    go build -ldflags "-X github.com/kkonst40/svc-feed/internal/observability/logger.Version=${VERSION}" -o migrate ./cmd/migrate/main.go
+RUN go build -ldflags "-X github.com/kkonst40/svc-feed/internal/buildinfo.Version=${VERSION}" -o server ./cmd/server/main.go && \
+    go build -ldflags "-X github.com/kkonst40/svc-feed/internal/buildinfo.Version=${VERSION}" -o migrate ./cmd/migrate/main.go
 
 FROM alpine:3.23
 

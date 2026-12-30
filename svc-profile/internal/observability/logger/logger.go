@@ -8,19 +8,16 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
-	"runtime/debug"
 	"strings"
 	"uuid"
+
+	"github.com/kkonst40/svc-profile/internal/buildinfo"
 )
 
 const (
 	serviceName = "svc-profile"
 	redacted    = "[REDACTED]"
 )
-
-// Version can be overridden at build time with:
-// -ldflags "-X github.com/kkonst40/svc-profile/internal/observability/logger.Version=<version>"
-var Version string
 
 type ctxKey struct{}
 
@@ -88,7 +85,7 @@ func New(env, level string, w io.Writer) (*slog.Logger, error) {
 	handler = handler.WithAttrs([]slog.Attr{
 		slog.String("service", serviceName),
 		slog.String("env", env),
-		slog.String("version", buildVersion()),
+		slog.String("version", buildinfo.String()),
 		slog.String("instance", instanceName()),
 	})
 
@@ -200,20 +197,6 @@ func valueString(v slog.Value) string {
 	}
 
 	return fmt.Sprint(v.Any())
-}
-
-func buildVersion() string {
-	if Version != "" {
-		return Version
-	}
-
-	if info, ok := debug.ReadBuildInfo(); ok {
-		if version := info.Main.Version; version != "" && version != "(devel)" {
-			return version
-		}
-	}
-
-	return "dev"
 }
 
 func instanceName() string {

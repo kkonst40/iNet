@@ -31,7 +31,7 @@ go run ./cmd/server
 - `internal/api` — `handler` (`user_http.go`, `user_grpc.go`), `dto`, `middleware` (auth, logger, recovery, metrics, timeout, gRPC-интерцептор), `requestinfo`.
 - `internal/service` — бизнес-логика: `user`, `auth` (JWT, refresh-сессии), `credvalidator`, `pwdhasher`, `eventbus` (Kafka-producer), `outbox` (диспетчер).
 - `internal/repo` — PostgreSQL (`user`, `outbox`, `db.go`) и Redis (`session`); SQL и Redis-команды только здесь.
-- `internal/domain` — `model`, `errors`, `event`; `internal/observability` — `logger`, `audit`, `metrics`.
+- `internal/domain` — `model`, `errors`, `event`; `internal/observability` — `logger`, `audit`, `metrics`; `internal/buildinfo` — версия сборки из ldflags.
 - `internal/gen/user` — сгенерированный gRPC-код из `proto/user.proto`, руками не править.
 
 Новый HTTP-эндпоинт: метод в `internal/api/handler`, маршрут и middleware в `internal/app/app.go`, логика в `internal/service`, SQL в `internal/repo`. Для изменения gRPC-контракта обнови `proto/user.proto` и сгенерированный код в `internal/gen/user`, затем `handler/user_grpc.go` и регистрацию в `app.go`. Миграции — новым файлом в `migrations/`.

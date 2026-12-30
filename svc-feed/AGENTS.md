@@ -32,7 +32,7 @@ go run ./cmd/server
 - `internal/service` — `post`, `comment`, `like`, `subscription`, `profile` (карточки пользователей и счётчики), `login` (resolver), `cache` (Redis `user_info:<id>`), `eventbus` (consumer `profile-events`), `auth` (проверка JWT).
 - `internal/repository` — PostgreSQL: `post`, `comment`, `like`, `subscription`.
 - `internal/adapter` — `profile` (gRPC), `media` (HTTP).
-- `internal/domain` — `model`, `errors`; `internal/observability` — `logger`, `audit`, `metrics`.
+- `internal/domain` — `model`, `errors`; `internal/observability` — `logger`, `audit`, `metrics`; `internal/buildinfo` — версия сборки из ldflags.
 - `internal/gen/profile` — сгенерированный gRPC-код, руками не править.
 
 Новый эндпоинт: handler в `internal/api/handler/<домен>`, маршрут в `router.go`, логика в `internal/service`, SQL в `internal/repository`. Миграции — новым файлом в `migrations/`.

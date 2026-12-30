@@ -31,7 +31,7 @@ go run ./cmd/server
 - `internal/api` — `router.go` (отдельные стеки для публичных и внутренних ручек); `handler/media` (загрузка/удаление), `handler/internalmedia` (`attach`, `link`, `detach`, `assets`, `content`); `dto`; `middleware` (включая `internal_auth.go`); `limit/ratelimiter`; `requestinfo`.
 - `internal/service` — `media` (жизненный цикл файлов и очистка), `imaging` (декодирование, EXIF, ресайз, кодирование), `storage` (S3), `auth` (проверка JWT).
 - `internal/repository/media` — PostgreSQL.
-- `internal/domain` — `model`, `errors`; `internal/observability` — `logger`, `audit`, `metrics`.
+- `internal/domain` — `model`, `errors`; `internal/observability` — `logger`, `audit`, `metrics`; `internal/buildinfo` — версия сборки из ldflags.
 
 Новый публичный эндпоинт: handler в `internal/api/handler/media`, маршрут в публичном стеке `router.go`, логика в `internal/service`, SQL в `internal/repository/media`. Внутренние ручки — только в `handler/internalmedia` и под `middleware.InternalAuth`. Миграции — новым файлом в `migrations/`.
 

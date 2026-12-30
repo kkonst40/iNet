@@ -11,8 +11,8 @@
 
 - собственный `prometheus.Registry` (не глобальный);
 - стандартные коллекторы `GoCollector` и `ProcessCollector`;
-- `build_info{service, version}` — версия берётся из `logger.Version`
-  (ldflags `VERSION`), иначе из build info или `dev`;
+- `build_info{service, version}` — версия берётся из `internal/buildinfo`
+  (ldflags `internal/buildinfo.Version`), иначе из build info или `dev`;
 - определения и helper-функции для всех метрик сервиса;
 - `NewServer(addr)` — HTTP-сервер только с `GET /metrics`.
 

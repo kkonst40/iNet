@@ -104,7 +104,8 @@
 `fmt.Fprintf`.
 
 Версия сервиса передаётся при сборке Docker-образа через build-arg `VERSION`
-и `-ldflags "-X .../internal/observability/logger.Version=..."`.
+и `-ldflags "-X .../internal/buildinfo.Version=..."`; логгер и метрики берут её
+из `internal/buildinfo.String()`.
 
 ## HTTP-логирование
 

@@ -33,7 +33,7 @@ go run ./cmd/backfill-avatars
 - `internal/service` — `profile`, `avatar` (генерация квадратного аватара), `storage` (S3), `auth` (JWT), `eventbus` (consumer `user-events` и producer `profile-events`), `outbox` (диспетчер).
 - `internal/repo` — PostgreSQL (`profile.go`, `db.go`, `outbox/`).
 - `internal/adapter/sso` — gRPC-клиент `svc-sso`.
-- `internal/domain` — `model`, `errors`, `event`; `internal/observability` — `logger`, `audit`, `metrics`.
+- `internal/domain` — `model`, `errors`, `event`; `internal/observability` — `logger`, `audit`, `metrics`; `internal/buildinfo` — версия сборки из ldflags.
 - `internal/gen/profile`, `internal/gen/user` — сгенерированный gRPC-код, руками не править.
 
 Новый HTTP-эндпоинт: метод в `internal/api/handler/profile`, маршрут и стек в `internal/api/router.go`, логика в `internal/service`, SQL в `internal/repo`. Миграции — новым файлом в `migrations/`.

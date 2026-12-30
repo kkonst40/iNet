@@ -3,12 +3,11 @@ package metrics
 
 import (
 	"net/http"
-	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/kkonst40/svc-feed/internal/observability/logger"
+	"github.com/kkonst40/svc-feed/internal/buildinfo"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -60,7 +59,7 @@ func init() {
 		httpInFlightRequests,
 		httpPanicsRecovered,
 	)
-	buildInfo.WithLabelValues(serviceName, buildVersion()).Set(1)
+	buildInfo.WithLabelValues(serviceName, buildinfo.String()).Set(1)
 }
 
 // Handler returns the HTTP handler exposing all registered metrics.
@@ -108,20 +107,6 @@ func HTTPInFlightDec() {
 // IncHTTPPanicsRecovered counts a panic recovered by the HTTP middleware.
 func IncHTTPPanicsRecovered() {
 	httpPanicsRecovered.Inc()
-}
-
-func buildVersion() string {
-	if logger.Version != "" {
-		return logger.Version
-	}
-
-	if info, ok := debug.ReadBuildInfo(); ok {
-		if version := info.Main.Version; version != "" && version != "(devel)" {
-			return version
-		}
-	}
-
-	return "dev"
 }
 
 func grpcMethodLabel(method string) string {

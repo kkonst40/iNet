@@ -33,7 +33,7 @@ go run ./cmd/server
 - `internal/service` — `chat`, `chatuser`, `message`, `chatmedia` (доступ к вложениям), `auth` (JWT и WS-тикеты), `cache`, `dispatcher` (рассылка событий участникам чата), `eventbus` (consumer `profile-events`).
 - `internal/repository` — PostgreSQL: `chat`, `chatuser`, `message`.
 - `internal/adapter` — `profile` (gRPC), `media` (HTTP).
-- `internal/domain` — `model`, `errors`, `event`; `internal/observability` — `logger`, `audit`, `metrics`.
+- `internal/domain` — `model`, `errors`, `event`; `internal/observability` — `logger`, `audit`, `metrics`; `internal/buildinfo` — версия сборки из ldflags.
 - `internal/gen/profile` — сгенерированный gRPC-код, руками не править; `internal/testutil` — фейки, фикстуры и хелперы для тестов.
 
 Новый HTTP-эндпоинт: handler в `internal/api/handler/<домен>`, маршрут и стек в `router.go`, логика в `internal/service`, SQL в `internal/repository`. Новое WS-событие: структура в `internal/domain/event`, публикация через `dispatcher` (доставка участникам чата через `hub`/`wsbus`). Миграции — новым файлом в `migrations/`.
